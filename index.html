@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Nets</title>
+<meta name="author" content="Kornél Lajos Varga">
+<meta name="description" content="One tiny neural net per pixel or voxel, lighting art live in your browser. Demos and a game.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pixel Nets">
+<meta property="og:description" content="One tiny neural net per pixel or voxel, lighting art live in your browser. Demos and a game.">
+<meta property="og:url" content="https://kornellvarga.github.io/pixel-nets-demos/">
+<meta property="og:image" content="https://kornellvarga.github.io/pixel-nets-demos/img/voxel-car.jpg">
+<meta property="og:image:alt" content="A green toy car with painted flames, made of voxels, in a ruin lit by lava and a lantern">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the front door of a small rendering experiment
+   IDEA two lit light tables side by side, one per demo
+   PICTURE the two demo screenshots, large, as the way in
+   COLOUR graphite-plum ground, warm white ink, tomato accent (same as the demos)
+   TYPE IBM Plex Sans
+   LAYOUT title and one paragraph, then two cards; stacked on phones */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,16px)}
+h1{font-size:clamp(34px,5vw,52px);font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+p{color:var(--dim);max-width:62ch;margin:12px 0 0}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:32px}
+a.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:var(--ink);text-decoration:none}
+a.card:hover,a.card:focus-visible{border-color:var(--acc);outline:none}
+.card img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.card div{padding:14px 16px 16px}
+.card h2{margin:0;font-size:20px;font-weight:600}
+.card p{margin:4px 0 0;font-size:15px}
+.foot{margin-top:28px;font-size:14px}
+.foot a{color:var(--ink)}
+@media(max-width:600px){.cards{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pixel Nets</h1>
+  <p>Every pixel gets its own tiny neural net. Almost none of them are trained: each net's weights are written by simple rules from that pixel's color, height and material. Your GPU runs up to a million of them every frame. The voxel lab, scene, object lab and game need WebGL2.</p>
+  <div class="cards">
+    <a class="card" href="voxel-lab/"><img src="img/voxel-lab.jpg" alt="A ruin at night in 3D: an ember in a pierced cage lights a jade cat, a glazed knot and a gold medallion"><div><h2>Voxel lab</h2><p>The same idea in 3D, in two looks: one net per voxel, or one per screen pixel. Orbit the ruin, tumble the objects, drag the lantern, switch on a toy car's headlights, or load your own .glb model.</p></div></a>
+    <a class="card" href="object-lab/"><img src="img/object-lab.jpg" alt="A medallion sprite lit by per-pixel nets"><div><h2>Object lab</h2><p>One sprite, up to 1024 × 1024. Load your own image, paint materials, and see any pixel's weights.</p></div></a>
+    <a class="card" href="photo-lab/"><img src="img/photo-lab.jpg" alt="An object relit by nets written from photos"><div><h2>Photo lab</h2><p>Give it photos of one object lit from different sides. It writes the nets from them, by formula, and checks itself on photos it never saw.</p></div></a>
+    <a class="card" href="render-lab/"><img src="img/render-lab.jpg" alt="A green tin toy car seen from above, lit by its fitted nets"><div><h2>Render lab</h2><p>Blender renders a toy car under 64 known lights; each pixel's net is fitted to the renders and checked on lights it never saw.</p></div></a>
+    <a class="card" href="siege/"><img src="img/siege.jpg" alt="Flashlight Siege at night: street lamps and a flashlight light a field full of monsters"><div><h2>Flashlight Siege</h2><p>The test game, made for phones: a big world through one five-minute day. Sun, moon, lamps and campfires cast live shadows; glowing things light their surroundings.</p></div></a>
+    <a class="card" href="scene/"><img src="img/scene.jpg" alt="A medallion, an orb and a leaf on a stone floor"><div><h2>Scene</h2><p>Lava, a lantern, glowing runes and a glass lens. Shadows, light that keeps bouncing, caustics, and embers that light what they pass.</p></div></a>
+  </div>
+  <p class="foot">Made by <a href="https://github.com/kornellvarga">Kornél Lajos Varga</a>. Want to use this in a project? <a href="https://github.com/kornellvarga/pixel-nets-demos/issues">Get in touch</a>.</p>
+</main>
+</body>
+</html>

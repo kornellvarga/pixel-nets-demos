@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Nets Scene</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab bench for one rendering experiment, step 2
+   IDEA a light table with several objects on a stone floor, under movable lamps
+   PICTURE the live scene: per-object baked nets plus a live shared layer for shadows and bounce
+   COLOUR graphite-plum ground (dark in every theme, it is a lighting lab), warm white ink, tomato accent, lilac support
+   TYPE IBM Plex Sans for text, IBM Plex Mono for weights
+   LAYOUT laptop: scene left, controls and loupe right; phone: title, sticky scene, controls, loupe */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c;--sup:#a99be0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px clamp(20px,3vw,40px);align-items:start}
+.head{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px 32px}
+h1{font-size:clamp(32px,4.4vw,48px)}
+.sub{color:var(--dim);margin:8px 0 0;max-width:60ch}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px}
+.figs div{display:grid}
+.figs b{font-size:clamp(22px,2.6vw,30px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.figs span{font-size:13px;color:var(--dim)}
+.stage{position:sticky;top:16px;align-self:start}
+.bench{position:relative;aspect-ratio:1;width:100%;border-radius:14px;overflow:hidden;background:#0c0a10;border:1px solid var(--line)}
+.bench canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv{pointer-events:none}
+#ov{touch-action:none;cursor:grab}
+.busy{position:absolute;inset:auto 16px 16px 16px;padding:12px 14px;border-radius:10px;background:rgba(22,19,27,.9);border:1px solid var(--line);font-size:14px}
+.busy p{margin:0 0 8px}
+.bar{height:6px;border-radius:3px;background:#2b2434;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.hint{font-size:14px;color:var(--dim);margin:10px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.hint b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.side{display:grid;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.lbl{display:block;font-size:14px;color:var(--dim);margin:14px 0 8px}
+.lbl:first-child{margin-top:0}
+.lbl b{color:var(--ink);font-weight:500}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.seg label{display:inline-flex;align-items:center;font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#2b2434;color:var(--ink);cursor:pointer}
+.seg label{border-style:dashed;border-color:var(--sup)}
+.seg button:hover,.seg label:hover{border-color:var(--sup)}
+.seg button:focus-visible,input:focus-visible,.btn:focus-visible,.vh:focus-visible+label,summary:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f0c}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note:empty{display:none}
+input[type=range]{width:100%;height:44px;margin:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+@media(max-width:760px){
+.top{display:flex;flex-direction:column;align-items:stretch}
+.stage{display:contents}
+.stick{position:sticky;top:0;z-index:3;background:var(--bg);padding-block:6px}
+.bench{width:min(100%,46svh);margin-inline:auto}
+.hint{margin-top:-8px}
+.figs{gap:8px 18px}
+}
+</style>
+<section class="band"><div class="wrap top">
+  <div class="head">
+    <div>
+      <h1>Objects that light each other</h1>
+      <p class="sub">Step 4. Each object keeps its own baked nets, one per pixel, written by rules. A shared scene layer adds what no object can know alone: shadows, bouncing light, glass with caustics, and embers and fireflies that light what they pass.</p>
+    </div>
+    <div class="figs">
+      <div><b id="npx">0</b><span>pixels, each a net</span></div>
+      <div><b id="nob">4</b><span>objects incl. floor</span></div>
+      <div><b>0</b><span>training steps</span></div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="stick"><div class="bench">
+      <canvas id="cv"></canvas>
+      <canvas id="ov" aria-label="Scene lit by per-pixel nets. Drag an object or a lamp, tap a pixel to inspect it."></canvas>
+      <div class="busy" id="busy"><p id="bt">Baking the objects</p><div class="bar"><i id="bp"></i></div></div>
+    </div></div>
+    <p class="hint"><span>Drag objects and lamps. Tap any pixel to see its net.</span><span><b id="fps">on GPU</b></span></p>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <span class="lbl">Show</span>
+      <div class="seg" id="vw">
+        <button type="button" data-v="0" aria-pressed="true">Full light</button>
+        <button type="button" data-v="2" aria-pressed="false">Direct only</button>
+        <button type="button" data-v="1" aria-pressed="false">Bounce only</button>
+      </div>
+      <span class="lbl">Layers</span>
+      <div class="seg">
+        <button type="button" id="tself" aria-pressed="true">Baked self-shadow</button>
+        <button type="button" id="tlive" aria-pressed="true">Live shadows between objects</button>
+        <button type="button" id="tocc" aria-pressed="true">Bounce checks blockers</button>
+        <button type="button" id="tcaus" aria-pressed="true">Caustics</button>
+        <button type="button" id="tpart" aria-pressed="true">Particles</button>
+      </div>
+      <span class="lbl">Bounced light</span>
+      <div class="seg" id="bm">
+        <button type="button" data-v="0" aria-pressed="false">Off</button>
+        <button type="button" data-v="1" aria-pressed="false">One bounce</button>
+        <button type="button" data-v="2" aria-pressed="true">Many bounces</button>
+      </div>
+      <label class="lbl" for="bs">Bounce strength: <b id="bsv">1.0×</b></label>
+      <input type="range" id="bs" min="0" max="3" step=".1" value="1">
+      <label class="lbl" for="hz">Lamp <b id="hzn">A</b> height: <b id="hzv">200 above the floor</b></label>
+      <input type="range" id="hz" min="20" max="400" step="1" value="200">
+      <label class="lbl" for="pw">Lamp power: <b id="pwv">100%</b></label>
+      <input type="range" id="pw" min="0" max="1.5" step=".05" value="1">
+      <div class="seg" style="margin-top:6px">
+        <button type="button" id="l2" aria-pressed="false">Second lamp</button>
+        <button type="button" id="ob" aria-pressed="false">Orbit lamp A</button>
+        <input type="file" id="file" accept="image/*" class="vh"><label for="file">Add your image</label>
+      </div>
+      <p class="note" id="finfo">Turn lamp power to 0: the lava, lantern, runes, crystals and particles are the only light left, carried around the room by bounces.</p>
+    </div>
+    <div class="panel">
+      <span class="lbl">Selected object: <b id="son">Orb</b> <span id="ssz"></span></span>
+      <label class="lbl" for="rot">Rotate: <b id="rotv">0°</b></label>
+      <input type="range" id="rot" min="-180" max="180" step="1" value="0">
+      <p class="note">Rotating never touches the weights. The lamp direction is turned into the object's own angle before it enters each net.</p>
+      <div class="seg" style="margin-top:10px"><button type="button" id="dl" hidden>Download its weights (.zip)</button></div>
+      <p class="note" id="dlinfo">The zip holds one .safetensors file with every pixel's weights, a README, and a C# reader that shades pixels from it. The object is yours; the reader is for trying it out, so ask before using it in a project.</p>
+    </div>
+    <div class="panel" id="loupe"></div>
+  </div>
+</div></section>
+
+<style>
+#loupe h2{font-size:20px;letter-spacing:0}
+.lph{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.sw{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);flex:none}
+.lpm{font-size:14px;color:var(--dim);margin:2px 0 0}
+.gts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.gts div{background:#2b2434;border-radius:8px;padding:8px 10px}
+.gts span{display:block;font-size:13px;color:var(--dim)}
+.gts b{font:500 20px/1.2 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+details{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+.tw{overflow-x:auto;margin-top:8px}
+.tw table{width:100%;border-collapse:collapse;font:13px/1.3 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.tw caption,.cap{text-align:left;font:14px/1.4 "IBM Plex Sans",sans-serif;color:var(--dim);padding-bottom:6px;margin:0}
+.tw th,.tw td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tw th:first-child{text-align:left;font-family:"IBM Plex Sans",sans-serif;font-weight:500}
+.tw thead th{color:var(--dim);font-weight:400}
+.hzg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0 4px}
+.hzg span{display:flex;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:6px;background:#2b2434;font:13px/1.2 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hzg b{color:var(--sup);font-weight:400}
+.btn{font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--sup);background:transparent;color:var(--ink);cursor:pointer;margin-top:10px}
+.btn:hover{background:#2b2434}
+</style>
+
+<style>
+.how{background:#1d1824;border-top:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+.how h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:16px}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.split div{border-radius:10px;padding:12px 14px;background:var(--panel);border:1px solid var(--line)}
+.split .live{border-color:var(--acc)}
+.split h3{margin:0 0 6px;font-size:16px}
+.split p{margin:0;font-size:14px;color:var(--dim)}
+.how ol,.how ul{margin:0;padding-left:1.2em;display:grid;gap:8px}
+.how li b{font-weight:600}
+.not{margin-top:clamp(24px,3vw,40px);padding:16px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.not b{color:var(--acc)}
+@media(max-width:760px){.cols,.split{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band how"><div class="wrap">
+  <div class="cols">
+    <div>
+      <h2>Baked once, or live every frame</h2>
+      <div class="split">
+        <div><h3>Baked, per object</h3><p>39 weights per pixel. Shading rules, self-shadow horizons, dents. Written once, when the object loads. Moving it changes nothing.</p></div>
+        <div class="live"><h3>Live, shared scene layer</h3><p>Redone every frame, because it depends on where things are. Cheap enough for the GPU to redo 60 times a second.</p></div>
+      </div>
+      <ol>
+        <li><b>Scene map.</b> For every scene pixel: which object is on top, where in that object, and how high. Redrawn every frame, so objects can move.</li>
+        <li><b>Nets fire.</b> Each pixel runs its own object's net, exactly as in step 1.</li>
+        <li><b>Shadows between objects.</b> Each pixel walks 40 steps toward the lamp over the scene map. If something taller is in the way, its front light closes.</li>
+        <li><b>Glass and caustics.</b> Every pixel of the glass lens sends one photon from each lamp, bent into the glass and out again, onto the floor. Where photons pile up, you see the bright focused light. Through the glass you see the floor, shifted by the bend.</li>
+        <li><b>Glowing parts and particles.</b> Lantern panes, floor runes, crystals and lava carry glow in their baked nets. Embers and fireflies are small moving lights; every pixel near one runs its net for it.</li>
+        <li><b>Bounced light, many times.</b> Each pixel looks in 8 directions, out to 192 pixels, on a blurred copy of last frame's lit scene. The light from each direction goes into the pixel's own net, so a shiny orb reflects bounced light and a matte tile soaks it up. Feeding each frame into the next lets light keep bouncing until it fades.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>What to try</h2>
+      <ul>
+        <li>Drag the orb next to the medallion. Its shadow falls across the gold ring.</li>
+        <li>Switch to "Bounce only". The floor next to the blue orb turns blue, and the grooves next to bright tiles fill in.</li>
+        <li>Turn lamp power to 0. The lava, the lantern and the runes light the room on their own, through many bounces, while embers drift up.</li>
+        <li>Drag the lamp around the glass lens. The bright caustic swings the other way, and the floor seen through the glass bends.</li>
+        <li>Switch between one and many bounces. Watch the corners and the shaded sides fill in.</li>
+        <li>Lower the lamp. Shadows stretch, and the live layer has to walk further.</li>
+        <li>Rotate the leaf under a low lamp. The light on it turns correctly, though not one weight changed.</li>
+        <li>Turn "Bounce checks blockers" off and on next to the orb. Off, light leaks through it.</li>
+        <li>Add your own image. It gets baked as a new object, up to 192 px, and you can drag it into the light.</li>
+      </ul>
+      <h2 style="margin-top:28px">Honest limits</h2>
+      <ul>
+        <li>The blocker check looks along 8 directions only, so light can slip through small gaps between them.</li>
+        <li>Many bounces settle over about half a second, so a moving object leaves a short trail of light.</li>
+        <li>Light arrives from 8 directions only, and mostly from things that rise above the receiver.</li>
+        <li>Objects turn flat on the floor only. Tipping one over would need new baked heights.</li>
+        <li>Glass bends light once into it and once out of its flat bottom. Caustics land on the floor's height, even where another object sits.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="not"><b>Engine shape:</b> baked per-object tensors, a scene map, then short GPU passes that let objects affect each other. That's the same split real engines use between baked lighting and live effects.</p>
+  <p class="small">Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a></p>
+</div></section>
+
+<script type="text/plain" id="f-readme">
+# Pixel Nets: OBJECT_NAME
+
+`OBJECT_FILE.safetensors` holds a tiny net for every pixel of this object, OBJECT_SIZE × OBJECT_SIZE pixels.
+No training: every weight was written by rules, from the pixel's color, height and material.
+
+## What's inside
+
+| Tensor | Shape | What it is |
+|---|---|---|
+| layer1 | [size, size, 4, 4] | 4 neurons per pixel: Matte, Soft, Sharp, Back. Inputs: lamp direction x, y, z, then 1. |
+| layer2 | [size, size, 3, 4] | Mixes the 4 neurons into red, green, blue. |
+| no_lamp | [size, size, 3] | Light with no lamp: ambient, baked dents, glow. |
+| glow | [size, size, 3] | The glow part of no_lamp, handy for bounced light. |
+| horizon | [size, size, 8] | Self-shadow: the steepest rise in 8 directions: E, SE, S, SW, W, NW, N, NE. |
+| height | [size, size] | Height of each pixel, in pixels. |
+| mask | [size, size] | 1 where a net lives, 0 for empty pixels. |
+
+Floats are F32, little-endian. Rows come first: pixel index = y × size + x.
+x points right, y points down, z points toward the viewer.
+
+## How one pixel picks its color
+
+1. Lamp vector: d = lamp − (x + 0.5, y + 0.5, height). Its length is the distance.
+2. Shadow gate: take the horizon in the lamp's direction (blend the two nearest of the 8).
+   gate = clamp(0.5 + (d.z ÷ flat distance − horizon) × 3, 0, 1).
+3. Layer 1: for each neuron, a = weights · (d ÷ |d|, 1), then a = max(a, 0)².
+   Multiply Matte, Soft and Sharp by the gate. Back is not gated.
+4. Layer 2: red, green, blue = layer2 × the 4 neuron values.
+5. Lamp strength: × lamp color × power × 2.5 ÷ (1 + |d|² ÷ 300²).
+6. Add every lamp, then add no_lamp. That's linear light.
+7. To show it: 1 − exp(−1.25 × v), then raise to the power 1 ÷ 2.2.
+
+## Moving and rotating the object
+
+The weights never change. Give the net the lamp position in the object's own pixels:
+subtract the object's corner, and if it's rotated by angle a, turn the lamp around the
+object's center by −a first.
+
+Shadows on other objects and bounced light are not in this file. In the page they are a
+live scene layer, redone every frame from where the objects are.
+
+## C#
+
+`PixelNet.cs` does steps 1 to 7 with no packages (.NET 6+, Unity, Godot). Quick test:
+
+    var net = new PixelNet("OBJECT_FILE.safetensors");
+    net.RenderToPpm("OBJECT_FILE.ppm", OBJECT_SIZE * 0.3f, OBJECT_SIZE * 0.25f, 200f);
+
+For your own renderer, call `NoLamp(x, y, ...)` once and `LampLight(x, y, lampX, lampY, lampZ, ...)`
+for each lamp, add them up, and convert with `PixelNet.ToByte`.
+</script>
+<script type="text/plain" id="f-cs">
+// PixelNet.cs
+// Pixel Nets, copyright 2026 Kornél Lajos Varga. All rights reserved. https://kornellvarga.github.io/pixel-nets-demos/
+// Loads one Pixel Nets object (.safetensors) and shades its pixels, the same way the page does.
+// Plain C#, no packages. Works in .NET 6+, Unity (2021+) and Godot C#.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+public sealed class SafeTensors
+{
+    public struct Info { public string Dtype; public int[] Shape; public long Start, End; }
+
+    public readonly Dictionary<string, Info> Tensors = new Dictionary<string, Info>();
+    public readonly Dictionary<string, string> Metadata = new Dictionary<string, string>();
+    readonly byte[] _file;
+    readonly long _dataStart;
+
+    public SafeTensors(string path) : this(File.ReadAllBytes(path)) { }
+
+    public SafeTensors(byte[] file)
+    {
+        _file = file;
+        long headerLen = BitConverter.ToInt64(file, 0);
+        string header = Encoding.UTF8.GetString(file, 8, (int)headerLen);
+        _dataStart = 8 + headerLen;
+
+        var tensor = new Regex("\"([^\"]+)\":\\{\"dtype\":\"([A-Z0-9]+)\",\"shape\":\\[([0-9,\\s]*)\\],\"data_offsets\":\\[(\\d+),\\s*(\\d+)\\]\\}");
+        foreach (Match m in tensor.Matches(header))
+        {
+            var shape = new List<int>();
+            foreach (string part in m.Groups[3].Value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                shape.Add(int.Parse(part.Trim(), CultureInfo.InvariantCulture));
+            Tensors[m.Groups[1].Value] = new Info
+            {
+                Dtype = m.Groups[2].Value,
+                Shape = shape.ToArray(),
+                Start = long.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture),
+                End = long.Parse(m.Groups[5].Value, CultureInfo.InvariantCulture)
+            };
+        }
+
+        Match meta = Regex.Match(header, "\"__metadata__\":\\{(.*?)\\}(,\"|\\s*\\}\\s*$)");
+        if (meta.Success)
+            foreach (Match kv in Regex.Matches(meta.Groups[1].Value, "\"((?:[^\"\\\\]|\\\\.)*)\":\"((?:[^\"\\\\]|\\\\.)*)\""))
+                Metadata[Regex.Unescape(kv.Groups[1].Value)] = Regex.Unescape(kv.Groups[2].Value);
+    }
+
+    public float[] Floats(string name)
+    {
+        Info t = Tensors[name];
+        if (t.Dtype != "F32") throw new InvalidDataException(name + " is " + t.Dtype + ", expected F32");
+        var result = new float[(t.End - t.Start) / 4];
+        Buffer.BlockCopy(_file, (int)(_dataStart + t.Start), result, 0, (int)(t.End - t.Start));
+        return result;
+    }
+
+    public byte[] Bytes(string name)
+    {
+        Info t = Tensors[name];
+        var result = new byte[t.End - t.Start];
+        Buffer.BlockCopy(_file, (int)(_dataStart + t.Start), result, 0, result.Length);
+        return result;
+    }
+}
+
+public sealed class PixelNet
+{
+    public readonly int Size;
+    public readonly SafeTensors File;
+    readonly float[] _layer1, _layer2, _noLamp, _glow, _horizon, _height;
+    readonly byte[] _mask;
+
+    public PixelNet(string path) : this(new SafeTensors(path)) { }
+
+    public PixelNet(SafeTensors st)
+    {
+        File = st;
+        Size = st.Tensors["mask"].Shape[0];
+        _layer1 = st.Floats("layer1");   // [y, x, neuron(4), input(4)]   inputs: lamp x, y, z, 1
+        _layer2 = st.Floats("layer2");   // [y, x, rgb(3), neuron(4)]
+        _noLamp = st.Floats("no_lamp");  // [y, x, rgb(3)]  ambient + baked dents + glow
+        _glow = st.Floats("glow");       // [y, x, rgb(3)]  the glow part of no_lamp
+        _horizon = st.Floats("horizon"); // [y, x, 8]       rise per pixel: E, SE, S, SW, W, NW, N, NE (y points down)
+        _height = st.Floats("height");   // [y, x]          in pixels
+        _mask = st.Bytes("mask");        // [y, x]          1 = a net lives here
+    }
+
+    public bool Has(int x, int y) { return _mask[y * Size + x] != 0; }
+    public float Height(int x, int y) { return _height[y * Size + x]; }
+
+    /// Light from one lamp, as linear RGB. Lamp position is in this object's own pixels:
+    /// x right, y down, z toward the viewer (height above the object's base).
+    /// If the object is rotated by angle a in your scene, rotate the lamp into object space first (see README).
+    public void LampLight(int x, int y, float lampX, float lampY, float lampZ,
+                          out float r, out float g, out float b,
+                          float power = 1f, float range = 300f, bool selfShadow = true)
+    {
+        r = g = b = 0f;
+        int i = y * Size + x;
+        if (_mask[i] == 0) return;
+
+        float dx = lampX - (x + 0.5f), dy = lampY - (y + 0.5f), dz = lampZ - _height[i];
+
+        // Shadow gate: is the lamp above this pixel's horizon, in the lamp's direction?
+        float gate = 1f, flat = (float)Math.Sqrt(dx * dx + dy * dy);
+        if (selfShadow && flat >= 0.5f)
+        {
+            float a = (float)(Math.Atan2(dy, dx) / (Math.PI / 4));
+            if (a < 0f) a += 8f;
+            int d0 = (int)Math.Floor(a) % 8;
+            float t = a - (float)Math.Floor(a);
+            float rise = _horizon[i * 8 + d0] * (1f - t) + _horizon[i * 8 + (d0 + 1) % 8] * t;
+            gate = Clamp01(0.5f + (dz / flat - rise) * 3f);
+        }
+
+        float d2 = dx * dx + dy * dy + dz * dz, len = (float)Math.Sqrt(d2);
+        if (len < 1e-6f) len = 1f;
+        float lx = dx / len, ly = dy / len, lz = dz / len;
+
+        // Layer 1: 4 neurons (Matte, Soft, Sharp, Back). Multiply, add, cut below zero, square.
+        int w = i * 16;
+        float h0 = Act(_layer1[w] * lx + _layer1[w + 1] * ly + _layer1[w + 2] * lz + _layer1[w + 3]) * gate;
+        float h1 = Act(_layer1[w + 4] * lx + _layer1[w + 5] * ly + _layer1[w + 6] * lz + _layer1[w + 7]) * gate;
+        float h2 = Act(_layer1[w + 8] * lx + _layer1[w + 9] * ly + _layer1[w + 10] * lz + _layer1[w + 11]) * gate;
+        float h3 = Act(_layer1[w + 12] * lx + _layer1[w + 13] * ly + _layer1[w + 14] * lz + _layer1[w + 15]);
+
+        // Layer 2: mix the 4 neurons into red, green, blue. Lamp distance scales the result.
+        float k = power * 2.5f / (1f + d2 / (range * range));
+        int v = i * 12;
+        r = k * (_layer2[v] * h0 + _layer2[v + 1] * h1 + _layer2[v + 2] * h2 + _layer2[v + 3] * h3);
+        g = k * (_layer2[v + 4] * h0 + _layer2[v + 5] * h1 + _layer2[v + 6] * h2 + _layer2[v + 7] * h3);
+        b = k * (_layer2[v + 8] * h0 + _layer2[v + 9] * h1 + _layer2[v + 10] * h2 + _layer2[v + 11] * h3);
+    }
+
+    /// Light the pixel shows with no lamp at all: ambient, baked dents, and glow.
+    public void NoLamp(int x, int y, out float r, out float g, out float b)
+    {
+        int i = (y * Size + x) * 3;
+        r = _noLamp[i]; g = _noLamp[i + 1]; b = _noLamp[i + 2];
+    }
+
+    public void Glow(int x, int y, out float r, out float g, out float b)
+    {
+        int i = (y * Size + x) * 3;
+        r = _glow[i]; g = _glow[i + 1]; b = _glow[i + 2];
+    }
+
+    /// Linear light to a 0..255 display value (same tone curve as the page).
+    public static byte ToByte(float linear)
+    {
+        double v = 255.0 * Math.Pow(1.0 - Math.Exp(-1.25 * Math.Max(0f, linear)), 1.0 / 2.2);
+        return (byte)Math.Max(0, Math.Min(255, (int)Math.Round(v)));
+    }
+
+    /// Quick test: render the object under one warm lamp to a .ppm image file.
+    public void RenderToPpm(string outPath, float lampX, float lampY, float lampZ)
+    {
+        using (var f = System.IO.File.Create(outPath))
+        {
+            byte[] head = Encoding.ASCII.GetBytes("P6\n" + Size + " " + Size + "\n255\n");
+            f.Write(head, 0, head.Length);
+            var row = new byte[Size * 3];
+            for (int y = 0; y < Size; y++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    if (!Has(x, y)) { row[x * 3] = 12; row[x * 3 + 1] = 10; row[x * 3 + 2] = 16; continue; }
+                    NoLamp(x, y, out float ar, out float ag, out float ab);
+                    LampLight(x, y, lampX, lampY, lampZ, out float lr, out float lg, out float lb);
+                    row[x * 3] = ToByte(ar + lr * 1.00f);
+                    row[x * 3 + 1] = ToByte(ag + lg * 0.82f);
+                    row[x * 3 + 2] = ToByte(ab + lb * 0.62f);
+                }
+                f.Write(row, 0, row.Length);
+            }
+        }
+    }
+
+    static float Act(float v) { return v > 0f ? v * v : 0f; }
+    static float Clamp01(float v) { return v < 0f ? 0f : v > 1f ? 1f : v; }
+}
+</script>
+<script>
+{
+const NW=39,SR=512,ON=192,AW=896,AH=512;
+const SLOTS=[[512,0],[704,0],[512,192],[704,192]];
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+const hash=(x,y,s)=>{let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296};
+const vn=(x,y,s)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),a=hash(xi,yi,s),b=hash(xi+1,yi,s),c=hash(xi,yi+1,s),d=hash(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)};
+const pause=()=>new Promise(r=>setTimeout(r,0));
+
+const PART=['','Leather','Raised star','Groove','Gold ring','Ruby','Crystal stud','Orb','Leaf','Leaf vein','Stem','Your image','Floor tile','Mortar','Molten lava','Cooled crust','Glowing rune','Glass','Iron frame','Lit pane'];
+const MNAME=['','Matte','Shiny','Metal','Translucent','Glow','Glass'];
+const ARW=['→','↘','↓','↙','←','↖','↑','↗'];
+const DIRS=ARW.map((_,d)=>[Math.cos(d*Math.PI/4),Math.sin(d*Math.PI/4)]);
+const RULE=[null,
+ {s:.4,kd:1,k1:4,ks1:.05,k2:0,ks2:0,kt:0,amb:.1,tint:0,env:0,emit:0},
+ {s:.25,kd:.85,k1:8,ks1:.12,k2:60,ks2:1.4,kt:0,amb:.08,tint:0,env:0,emit:0},
+ {s:.2,kd:.06,k1:5,ks1:.8,k2:30,ks2:1.6,kt:0,amb:0,tint:1,env:1,emit:0},
+ {s:.5,kd:.5,k1:6,ks1:.1,k2:80,ks2:1.2,kt:1.6,amb:.12,tint:0,env:0,emit:0},
+ {s:.4,kd:.3,k1:0,ks1:0,k2:0,ks2:0,kt:0,amb:.05,tint:0,env:0,emit:1.1},
+ {s:.2,kd:.03,k1:6,ks1:.15,k2:120,ks2:2.2,kt:0,amb:.02,tint:0,env:0,emit:0}];
+
+// Object context: generators and the rule writer read these.
+let R=0,S=1,z,alb,mat,thin,part,nrm,ao,hor;
+const tmp=new Float32Array(NW);
+function makeObj(name,n,slot,x,y,lift){const P=n*n;return {name,n,S:n/128,slot,x,y,lift,a:0,maxz:0,z:new Float32Array(P),alb:new Float32Array(P*3),mat:new Uint8Array(P),thin:new Float32Array(P),part:new Uint8Array(P),nrm:new Float32Array(P*3),ao:new Float32Array(P),hor:new Float32Array(P*8)}}
+function use(o){R=o.n;S=o.S;z=o.z;alb=o.alb;mat=o.mat;thin=o.thin;part=o.part;nrm=o.nrm;ao=o.ao;hor=o.hor}
+function set(i,h,r,g,b,m,t,p){z[i]=h*S;alb[i*3]=r;alb[i*3+1]=g;alb[i*3+2]=b;mat[i]=m;thin[i]=t;part[i]=p}
+function boxBlur(a,n,r){
+  const W1=n+1,sat=new Float64Array(W1*W1);
+  for(let y=0;y<n;y++){let row=0;for(let x=0;x<n;x++){row+=a[y*n+x];sat[(y+1)*W1+x+1]=sat[y*W1+x+1]+row}}
+  const o=new Float32Array(n*n),k=(2*r+1)**2;
+  for(let y=0;y<n;y++){const y0=Math.max(0,y-r),y1=Math.min(n,y+r+1);for(let x=0;x<n;x++){const x0=Math.max(0,x-r),x1=Math.min(n,x+r+1);o[y*n+x]=(sat[y1*W1+x1]-sat[y0*W1+x1]-sat[y1*W1+x0]+sat[y0*W1+x0])/k}}
+  return o;
+}
+
+function floorGen(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,ty=Math.floor(Y/16),tx=Math.floor(X/16+(ty%2)*.5);
+    const fx=X/16+(ty%2)*.5-tx,fy=Y/16-ty,e=Math.min(fx,1-fx,fy,1-fy)*16,t=.85+.3*hash(tx,ty,14),k=t*(.92+.16*vn(X*.3,Y*.3,15));
+    if(e<.6){set(i,.25+.05*vn(X,Y,16),.3,.28,.26,1,0,13);continue}
+    if(hash(tx,ty,51)<.07){const u=fx-.5,v=fy-.5,r=Math.hypot(u,v);if(Math.abs(r-.3)<.035||(r<.3&&(Math.abs(u)<.025||Math.abs(v)<.025))){set(i,.6,.5,.38,.95,5,0,16);continue}}
+    const bev=clamp((e-.6)/.8,0,1);
+    const h=.25+.8*Math.sqrt(bev)+.12*vn(X*.4,Y*.4,11)+.05*vn(X*2,Y*2,12);
+    set(i,h,.62*k,.57*k,.5*k,1,0,12);
+  }
+}
+function medallion(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,dx=X-64,dy=Y-64,r=Math.hypot(dx,dy),th=Math.atan2(dy,dx);
+    if(r>56)continue;
+    if(r>=44){let h=4+6*Math.sin(Math.PI*(r-44)/12);if(r>52.5)h+=.8*Math.cos(th*60);set(i,h,.9,.67,.26,3,0,4);continue}
+    const k=.9+.2*vn(X*.15,Y*.15,3);
+    let h=2+.3*vn(X*.35,Y*.35,1)+.15*vn(X*1.3,Y*1.3,2)+.06*vn(X*4,Y*4,7),cr=.5*k,cg=.32*k,cb=.21*k,m=1,tn=0,p=1;
+    if(r>38&&r<42){const g=Math.sin(Math.PI*(r-38)/4);h-=1.6*g;cr*=1-.4*g;cg*=1-.4*g;cb*=1-.4*g;p=3}
+    const rs=15+14*Math.abs(Math.cos(3*th))**3;
+    if(r<rs+2.5){h+=2.2*clamp((rs+2.5-r)/2.5,0,1);cr=.6*k;cg=.41*k;cb=.27*k;p=2}
+    for(let s=0;s<6;s++){const a=(30+60*s)*Math.PI/180,d=Math.hypot(dx-26*Math.cos(a),dy-26*Math.sin(a));if(d<3.6){h=2.2+2.6*Math.sqrt(1-(d/3.6)**2);cr=.38;cg=.86;cb=1;m=5;p=6}}
+    if(r<12){h=4.2+7*Math.sqrt(1-(r/12)**2);cr=.8;cg=.1;cb=.2;m=4;tn=.6+.4*r/12;p=5}
+    set(i,h,cr,cg,cb,m,tn,p);
+  }
+}
+function orb(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,r=Math.hypot((x+.5)/S-64,(y+.5)/S-64);if(r>=50)continue;
+    const h=Math.sqrt(2500-r*r);set(i,h,.22,.5,.86,2,.15+.85*(1-h/50),7);
+  }
+}
+function leaf(){
+  const ax=18,ay=110,bx=112,by=18,L=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/L,uy=(by-ay)/L;
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,px=X-ax,py=Y-ay,u=(px*ux+py*uy)/L,v=-px*uy+py*ux,av=Math.abs(v);
+    if(u>0&&u<1){
+      const w=27*Math.sin(Math.PI*u)**.7*(1.05-.25*u)+1.1*Math.abs(Math.sin(u*Math.PI*16));
+      if(av<w){
+        const q=v/w,k=.88+.24*vn(X*.12,Y*.12,5);
+        let h=5*(1-q*q)+.3*vn(X*.5,Y*.5,4),cr=.26*k,cg=.54*k,cb=.17*k,tn=.95,p=8,vein=av<1.3;
+        if(!vein&&av<w*.9){const s=u*11-av/w*1.7;vein=Math.abs(s-Math.round(s))<.09}
+        if(vein){h+=av<1.3?1:.5;cr=.58;cg=.76;cb=.34;tn=.35;p=9}
+        set(i,h,cr,cg,cb,4,tn,p);continue;
+      }
+    }
+    if(segd(X,Y,7,121,ax+3*ux,ay+3*uy)<1.7)set(i,2,.42,.32,.18,1,0,10);
+  }
+}
+
+function glassGen(){
+  const seg=Math.PI/6;
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,r=Math.hypot(X-64,Y-64),th=Math.atan2(Y-64,X-64),dth=((th%seg)+seg)%seg-seg/2,re=r*Math.cos(dth);
+    if(re>58)continue;
+    set(i,Math.min(22,26*Math.sqrt(Math.max(0,1-(re/60)**2))),.85,.97,1,6,0,17);
+  }
+}
+function lanternGen(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,ax=Math.abs(X-64),ay=Math.abs(Y-64),m=Math.max(ax,ay);
+    if(m>40)continue;
+    if(Math.hypot(X-64,Y-64)<10){set(i,22-.3*Math.hypot(X-64,Y-64),.3,.3,.33,3,0,18);continue}
+    if(m>34||ax<2.5||ay<2.5){set(i,16+(m>34?1.5*Math.cos((m-37)*.5):0),.24,.24,.27,3,0,18);continue}
+    set(i,11,1,.72,.32,5,0,19);
+  }
+}
+function lavaGen(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,r=Math.hypot(X-64,(Y-64)*1.25),edge=44+14*vn(X*.05,Y*.05,41);
+    if(r>edge)continue;
+    const rim=edge-r<4,crust=rim||vn(X*.13,Y*.13,42)>.6;
+    if(crust){set(i,(rim?2.6:1.6)+.4*vn(X*.6,Y*.6,43),.09,.07,.07,1,0,15);continue}
+    const hot=clamp(1-r/edge,0,1);
+    set(i,.6+.2*vn(X*.3,Y*.3,44),1,.32+.25*hot,.06+.08*hot,5,0,14);
+  }
+}
+// Baked facts: facing direction, dents, and the horizon in 8 directions, inside one object.
+async function geom(o,p0,p1){
+  use(o);
+  const Z=(x,y)=>x<0||y<0||x>=R||y>=R?0:z[y*R+x];
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x;if(!mat[i])continue;
+    const nx=-(Z(x+1,y)-Z(x-1,y))/2,ny=-(Z(x,y+1)-Z(x,y-1))/2,l=Math.hypot(nx,ny,1);
+    nrm[i*3]=nx/l;nrm[i*3+1]=ny/l;nrm[i*3+2]=1/l;
+  }
+  const avg=boxBlur(z,R,Math.max(2,Math.round(2*S)));
+  for(let i=0;i<R*R;i++)if(mat[i])ao[i]=clamp(1-.16*Math.max(0,avg[i]-z[i])/S,.55,1);
+  const T=[];for(let t=1;t<=24*S;t=Math.max(t*1.35,t+1)){const v=Math.round(t);if(!T.includes(v))T.push(v)}
+  const OFF=DIRS.map(([cx,cy])=>T.flatMap(t=>[Math.round(cx*t),Math.round(cy*t),t]));
+  const ch=Math.max(8,Math.round(R/8));
+  for(let y0=0;y0<R;y0+=ch){
+    use(o);
+    for(let y=y0;y<Math.min(R,y0+ch);y++)for(let x=0;x<R;x++){
+      const i=y*R+x;if(!mat[i])continue;const zi=z[i];
+      for(let d=0;d<8;d++){
+        let m=-1;const of=OFF[d];
+        for(let k=0;k<of.length;k+=3){const xx=x+of[k],yy=y+of[k+1];if(xx<0||yy<0||xx>=R||yy>=R)break;const sl=(z[yy*R+xx]-zi)/of[k+2];if(sl>m)m=sl}
+        hor[i*8+d]=m;
+      }
+    }
+    progress(p0+(p1-p0)*Math.min(1,(y0+ch)/R));await pause();
+  }
+  let mz=0;for(let i=0;i<R*R;i++)if(mat[i]&&z[i]>mz)mz=z[i];o.maxz=mz+o.lift;
+}
+// Write one pixel's 39 weights from the rules. Same as step 1.
+function buildPixel(i,w){
+  w.fill(0);
+  const Q=RULE[mat[i]];
+  const nx=nrm[i*3],ny=nrm[i*3+1],nz=nrm[i*3+2],rx=2*nz*nx,ry=2*nz*ny,rz=2*nz*nz-1;
+  const A=[lin(alb[i*3]),lin(alb[i*3+1]),lin(alb[i*3+2])],mx=Math.max(A[0],A[1],A[2])||1;
+  const sp=Q.tint?A:[1,1,1],tk=thin[i]||clamp(1-z[i]/(14*S),.2,.9),env=clamp(.5-.5*ry,0,1),o=ao[i];
+  w[0]=(1-Q.s)*nx;w[1]=(1-Q.s)*ny;w[2]=(1-Q.s)*nz;w[3]=Q.s;
+  if(Q.k1){w[4]=Q.k1*rx;w[5]=Q.k1*ry;w[6]=Q.k1*rz;w[7]=1-Q.k1}
+  if(Q.k2){w[8]=Q.k2*rx;w[9]=Q.k2*ry;w[10]=Q.k2*rz;w[11]=1-Q.k2}
+  if(Q.kt){w[12]=-nx;w[13]=-ny;w[14]=-nz}
+  for(let c=0;c<3;c++){
+    const q=16+c*4,st=A[c]/mx;
+    w[q]=A[c]*Q.kd*o;w[q+1]=sp[c]*Q.ks1;w[q+2]=sp[c]*Q.ks2;w[q+3]=st*st*Q.kt*tk;
+    w[28+c]=A[c]*(Q.amb*o+(Q.env?(.05+.4*env*env)*o:0)+Q.emit);
+  }
+  for(let d=0;d<8;d++)w[31+d]=hor[i*8+d];
+}
+
+// ---------- scene ----------
+const floor=makeObj('Floor',SR,[0,0],0,0,0);
+const objs=[floor,makeObj('Medallion',ON,SLOTS[0],24,40,4.4),makeObj('Orb',ON,SLOTS[1],300,20,4.4),makeObj('Leaf',ON,SLOTS[2],252,318,4.4),makeObj('Lava pool',128,[512,384],30,350,4.4),makeObj('Glass lens',128,[640,384],168,214,22),makeObj('Lantern',128,[768,384],380,206,4.4)];
+objs[5].glass={tint:[.78,.95,1],T:.85};
+const GEN=[floorGen,medallion,orb,leaf,lavaGen,glassGen,lanternGen];
+let order=objs.slice(1),custom=null;
+const lamps=[{x:150,y:110,z:200,c:[1,.82,.62],on:true,n:'A'},{x:430,y:430,z:110,c:[.45,.62,1],on:false,n:'B'}];
+const still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let causOn=true,power=1,bounce=1,bounceMode=2,view=0,selfOn=true,liveOn=true,occOn=true,selObj=null,cur=0,sel=[160,150],drag=null,orbitOn=false,raf=0,ready=false,busy=true;
+
+// ---------- GPU ----------
+const cv=$('cv'),ov=$('ov'),oc=ov.getContext('2d');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+const VSF=`#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const VSQ=`#version 300 es
+uniform vec4 RECT;uniform vec2 VP;
+void main(){int i=gl_VertexID;vec2 c=vec2(float(i==1||i==2||i==4),float(i==2||i==4||i==5));gl_Position=vec4((RECT.xy+c*RECT.zw)/VP*2.-1.,0.,1.);}`;
+// Scene map: which object, where in the atlas, how high.
+const FSG=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;
+uniform sampler2DArray B;uniform vec2 CEN;uniform float N;uniform vec2 CS;uniform ivec2 SLOT;uniform float LIFT;uniform uint ID;
+out uvec4 o;
+void main(){
+  vec2 d=gl_FragCoord.xy-CEN,l=vec2(CS.x*d.x+CS.y*d.y,-CS.y*d.x+CS.x*d.y)+N*.5;
+  if(l.x<0.||l.y<0.||l.x>=N||l.y>=N)discard;
+  ivec2 ap=SLOT+ivec2(l);
+  float zl=texelFetch(B,ivec3(ap,3),0).a;if(zl<-.5)discard;
+  o=uvec4(ID,uint(ap.x),uint(ap.y),uint(max(0.,(zl+LIFT)*64.)));
+}`;
+// Every pixel runs its object's net. Gates: baked horizon and live walk over the scene map.
+const FSL=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler2D;
+uniform usampler2D G;uniform sampler2DArray A;uniform sampler2DArray B;uniform sampler2D CA;
+uniform vec4 L0;uniform vec4 L1;uniform vec3 C0;uniform vec3 C1;uniform vec2 PW;uniform float RR;uniform int SELF;uniform int LIVE;uniform float MAXH;
+uniform vec2 ROT[12];uniform vec4 GT[12];uniform vec4 PLT[32];uniform vec3 PCO[32];uniform int NP;uniform int CAUS;
+layout(location=0) out vec4 oB;layout(location=1) out vec4 oD;layout(location=2) out vec4 oE;
+struct Net{vec4 w0,w1,w2,w3,rr,gg,bb,b3,em;vec4 h0,h1;vec2 cs;};
+Net fetchNet(ivec2 ap,vec2 cs){Net t;t.w0=texelFetch(A,ivec3(ap,0),0);t.w1=texelFetch(A,ivec3(ap,1),0);t.w2=texelFetch(A,ivec3(ap,2),0);t.w3=texelFetch(A,ivec3(ap,3),0);
+  t.rr=texelFetch(B,ivec3(ap,0),0);t.gg=texelFetch(B,ivec3(ap,1),0);t.bb=texelFetch(B,ivec3(ap,2),0);t.b3=texelFetch(B,ivec3(ap,3),0);
+  t.h0=texelFetch(B,ivec3(ap,4),0);t.h1=texelFetch(B,ivec3(ap,5),0);t.em=texelFetch(B,ivec3(ap,6),0);t.cs=cs;return t;}
+vec3 loc(Net t,vec3 d){return vec3(t.cs.x*d.x+t.cs.y*d.y,-t.cs.y*d.x+t.cs.x*d.y,d.z);}
+float hz(Net t,int i){return i<4?t.h0[i]:t.h1[i-4];}
+float selfGate(Net t,vec3 d){float pl=length(d.xy);if(pl<.5)return 1.;float a=atan(d.y,d.x)/.78539816;if(a<0.)a+=8.;int i0=int(floor(a))%8;return clamp(.5+(d.z/pl-mix(hz(t,i0),hz(t,(i0+1)%8),fract(a)))*3.,0.,1.);}
+float liveGate(vec2 pc,float zz,vec3 L){
+  vec2 dxy=L.xy-pc;float dist=length(dxy);
+  if(L.z<=zz)return 0.;if(dist<1.)return 1.;
+  float tMax=min(1.,(MAXH-zz)/(L.z-zz));if(tMax<=0.)return 1.;
+  float g=1.;
+  for(int k=1;k<=40;k++){
+    float t=tMax*float(k)/40.,s=dist*t;if(s<1.5)continue;
+    vec2 q=pc+dxy*t;if(q.x<0.||q.y<0.||q.x>=512.||q.y>=512.)break;
+    float hq=float(texelFetch(G,ivec2(q),0).w)/64.,ray=zz+(L.z-zz)*t;
+    g=min(g,clamp(.5+(ray+.6+s*.01-hq)/(1.+s*.05),0.,1.));
+  }
+  return g;
+}
+void fire(Net t,vec3 d,float g,vec3 k,inout vec3 dif,inout vec3 all){
+  vec4 x=vec4(loc(t,d)*inversesqrt(max(dot(d,d),1e-6)),1.);
+  vec4 a=max(vec4(dot(t.w0,x),dot(t.w1,x),dot(t.w2,x),dot(t.w3,x)),0.);a*=a;a.xyz*=g;
+  dif+=k*vec3(t.rr.x,t.gg.x,t.bb.x)*a.x;all+=k*vec3(dot(t.rr,a),dot(t.gg,a),dot(t.bb,a));
+}
+// Everything that lights one pixel: lamps (baked and live shadows), particle lights, caustics.
+void shade(Net t,vec2 pc,float zz,bool live,inout vec3 dif,inout vec3 all){
+  for(int j=0;j<2;j++){
+    vec4 L=j==0?L0:L1;float pw=j==0?PW.x:PW.y;if(L.w<.5||pw<=0.)continue;
+    vec3 d=vec3(L.xy-pc,L.z-zz);float g=SELF==1?selfGate(t,loc(t,d)):1.;
+    if(live&&LIVE==1&&g>0.)g=min(g,liveGate(pc,zz,L.xyz));
+    fire(t,d,g,(j==0?C0:C1)*pw*(2.5/(1.+dot(d,d)/RR)),dif,all);
+  }
+  for(int j=0;j<32;j++){
+    if(j>=NP)break;
+    vec4 b=PLT[j];vec2 dxy=b.xy-pc;float r2=dot(dxy,dxy);if(r2>b.w*b.w)continue;
+    vec3 d=vec3(dxy,b.z-zz);if(d.z<=0.)continue;float f=1.-sqrt(r2)/b.w;
+    fire(t,d,selfGate(t,loc(t,d)),PCO[j]*f*f,dif,all);
+  }
+  if(CAUS==1){vec3 ca=(texture(CA,(pc+vec2(.75,.75))/512.).rgb+texture(CA,(pc+vec2(-.75,.75))/512.).rgb+texture(CA,(pc+vec2(.75,-.75))/512.).rgb+texture(CA,(pc-vec2(.75))/512.).rgb)*vec3(t.rr.x,t.gg.x,t.bb.x);dif+=ca;all+=ca;}
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);uvec4 g=texelFetch(G,p,0);
+  if(g.x==0u){oB=vec4(0.);oD=vec4(0.,0.,0.,1.);oE=vec4(0.);return;}
+  int id=int(g.x);ivec2 ap=ivec2(g.yz);float zz=float(g.w)/64.;vec2 pc=vec2(p)+.5;
+  Net t=fetchNet(ap,ROT[id]);vec3 em=t.em.rgb,dif=t.b3.rgb+em,all=t.b3.rgb+em;vec4 gt=GT[id];
+  if(gt.a>0.){
+    // glass: its own net gives the highlights; through it we see the floor, shifted by refraction
+    shade(t,pc,zz,false,dif,all);
+    vec3 nl=normalize(t.w0.xyz+vec3(0.,0.,1e-4));vec2 ns=vec2(t.cs.x*nl.x-t.cs.y*nl.y,t.cs.y*nl.x+t.cs.x*nl.y);
+    vec2 q=clamp(pc+ns*(zz-4.4)*.35,vec2(.5),vec2(511.5));
+    Net f=fetchNet(ivec2(q),vec2(1.,0.));vec3 fd=f.b3.rgb+f.em.rgb,fa=fd;
+    shade(f,q,f.b3.a,true,fd,fa);
+    dif+=gt.rgb*gt.a*fd;all+=gt.rgb*gt.a*fa;
+  }else shade(t,pc,zz,true,dif,all);
+  oB=vec4(min(dif*.5,vec3(1.)),clamp(zz/96.,0.,1.));
+  oD=vec4(sqrt(clamp(all/4.,0.,1.)),1.);
+  oE=vec4(min(em*.5,vec3(1.)),1.);
+}`;
+const FSF=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler2D;
+uniform usampler2D G;uniform sampler2DArray A;uniform sampler2DArray B;uniform sampler2D LS;uniform sampler2D LE;uniform sampler2D D;uniform sampler2D DD;
+uniform float BS;uniform int VIEW;uniform int OCC;uniform vec2 ROT[12];
+layout(location=0) out vec4 o;layout(location=1) out vec4 oN;
+const float DS[15]=float[15](1.5,2.25,3.,4.5,6.,9.,12.,18.,24.,36.,48.,72.,96.,144.,192.);
+vec4 w0,w1,w2,w3,rr,gg,bb;vec2 cs;
+// The pixel's own net answers light arriving from direction v (scene space). Bounced light is soft, so the sharp lobes are damped.
+vec3 net(vec3 v){vec4 x=vec4(cs.x*v.x+cs.y*v.y,-cs.y*v.x+cs.x*v.y,v.z,1.);vec4 a=max(vec4(dot(w0,x),dot(w1,x),dot(w2,x),dot(w3,x)),0.);a*=a;a.y*=.5;a.z*=.1;return vec3(dot(rr,a),dot(gg,a),dot(bb,a));}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);uvec4 g=texelFetch(G,p,0);
+  vec3 direct=texelFetch(D,p,0).rgb;direct=direct*direct*4.;vec4 dd=texelFetch(DD,p,0);
+  if(g.x==0u){o=vec4(0.,0.,0.,1.);oN=vec4(0.);return;}
+  ivec2 ap=ivec2(g.yz);float zz=float(g.w)/64.;cs=ROT[int(g.x)];
+  w0=texelFetch(A,ivec3(ap,0),0);w1=texelFetch(A,ivec3(ap,1),0);w2=texelFetch(A,ivec3(ap,2),0);w3=texelFetch(A,ivec3(ap,3),0);
+  rr=texelFetch(B,ivec3(ap,0),0);gg=texelFetch(B,ivec3(ap,1),0);bb=texelFetch(B,ivec3(ap,2),0);
+  vec3 nl=normalize(w0.xyz+vec3(0.,0.,1e-4)),n=vec3(cs.x*nl.x-cs.y*nl.y,cs.y*nl.x+cs.x*nl.y,nl.z),alb=vec3(rr.x,gg.x,bb.x);
+  vec3 ind=vec3(0.),gw=vec3(0.);
+  if(BS>0.){
+    vec2 pc=vec2(p)+.5;
+    for(int k=0;k<8;k++){
+      float an=float(k)*.78539816+.3927;vec2 dir=vec2(cos(an),sin(an));float ms=-1e9;vec3 Lk=vec3(0.),vs=vec3(0.);
+      for(int m=0;m<15;m++){
+        float d=DS[m];vec2 q=pc+dir*d;
+        if(m>=2&&m%2==0){
+          float lod=log2(d)-.5;vec2 uv=q/512.;vec4 s=textureLod(LS,uv,lod);float hs=s.a*96.;
+          float vis=OCC==1?clamp(1.-(ms-(hs-zz)/d)*3.,0.,1.):1.;
+          vec3 v=normalize(vec3(dir*d,hs-zz-.8));
+          vec3 rad=s.rgb*2.*vis*smoothstep(-.05,.3,dot(n,v));
+          Lk+=rad;vs+=v*(rad.r+rad.g+rad.b+1e-4);
+          gw+=textureLod(LE,uv,lod).rgb*2.*(.5+.5*max(0.,dot(n,v)))*vis;
+        }
+        if(OCC==1&&q.x>=0.&&q.y>=0.&&q.x<512.&&q.y<512.){float h=float(texelFetch(G,ivec2(q),0).w)/64.;ms=max(ms,(h-zz-.8)/d);}
+      }
+      ind+=Lk*net(normalize(vs+vec3(0.,0.,1e-4)));
+    }
+    ind=(ind*.3+alb*gw*.6)*BS;
+  }
+  vec3 c=VIEW==1?ind*3.:VIEW==2?direct:direct+ind;
+  o=vec4(pow(1.-exp(-1.25*max(c,0.)),vec3(1./2.2)),1.);
+  oN=vec4(min(dd.rgb+ind*.5,vec3(1.)),dd.a);
+}`;
+// Caustics: every glass pixel sends one photon per lamp, bent into the glass and out of its flat bottom, onto the floor.
+const VSC=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;
+uniform sampler2DArray A;uniform sampler2DArray B;uniform vec2 CEN;uniform float N;uniform vec2 CS;uniform ivec2 SLOT;uniform float LIFT;uniform vec3 LP;uniform vec3 LC;uniform vec4 GTI;uniform float RR;
+out vec3 vc;
+void main(){
+  int n=int(N);ivec2 lp=ivec2(gl_VertexID%n,gl_VertexID/n);ivec2 ap=SLOT+lp;
+  float zl=texelFetch(B,ivec3(ap,3),0).a;gl_PointSize=5.;
+  if(zl<-.5){gl_Position=vec4(-9.,-9.,0.,1.);vc=vec3(0.);return;}
+  vec2 lo=vec2(lp)+.5-N*.5,wp=CEN+vec2(CS.x*lo.x-CS.y*lo.y,CS.y*lo.x+CS.x*lo.y);float wz=zl+LIFT;
+  vec3 nl=normalize(texelFetch(A,ivec3(ap,0),0).xyz+vec3(0.,0.,1e-4)),nr=vec3(CS.x*nl.x-CS.y*nl.y,CS.y*nl.x+CS.x*nl.y,nl.z);
+  vec3 dv=vec3(wp,wz)-LP;float d2=dot(dv,dv);vec3 I=dv*inversesqrt(d2);
+  vec3 r=refract(I,nr,1./1.5);if(dot(r,r)<.5)r=I;
+  vec2 bot=wp+r.xy*(wz-LIFT)/max(-r.z,.05);
+  vec3 e=refract(r,vec3(0.,0.,1.),1.5);if(dot(e,e)<.5)e=r;
+  vec2 hit=bot+e.xy*(LIFT-4.4)/max(-e.z,.05);
+  vc=LC*GTI.rgb*GTI.a*(2.5/(1.+d2/RR))*max(0.,-I.z)/26.;
+  gl_Position=vec4(hit/512.*2.-1.,0.,1.);
+}`;
+const FSC=`#version 300 es
+precision mediump float;in vec3 vc;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;o=vec4(vc*(1.-r)*(1.-r),1.);}`;
+const VSP=`#version 300 es
+layout(location=0) in vec2 P;layout(location=1) in float SZ;layout(location=2) in vec3 COL;
+uniform vec2 VP;out vec3 vc;
+void main(){gl_Position=vec4(P/VP*2.-1.,0.,1.);gl_PointSize=SZ;vc=COL;}`;
+const FSP=`#version 300 es
+precision mediump float;in vec3 vc;out vec4 o;
+void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;o=vec4(vc*(1.-r)*(1.-r)+vec3(smoothstep(.3,0.,r))*min(1.,length(vc)),1.);}`;
+const FSS=`#version 300 es
+precision highp float;
+uniform sampler2D F;uniform vec2 V;out vec4 o;
+void main(){o=vec4(texture(F,vec2(gl_FragCoord.x/V.x,1.-gl_FragCoord.y/V.y)).rgb,1.);}`;
+
+let PC,PP,pvao,pbuf,texC,fbC,fbFP,PG,PL,PF,PS,vao,texA,texB,texG,texDD,texLE,texD,texF,texS=[],fbG,fbL,fbF=[],sIdx=0;
+function prog(vs,fs){
+  const p=gl.createProgram();
+  for(const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}
+  return {p,u};
+}
+function tex2(fmt,levels,filt){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,levels,fmt,SR,SR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt[0]);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt[1]);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+function fb(list){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);list.forEach((t,k)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+k,gl.TEXTURE_2D,t,0));gl.drawBuffers(list.map((_,k)=>gl.COLOR_ATTACHMENT0+k));gl.bindFramebuffer(gl.FRAMEBUFFER,null);return f}
+function setupGPU(){
+  PG=prog(VSQ,FSG);PL=prog(VSF,FSL);PF=prog(VSF,FSF);PS=prog(VSF,FSS);PC=prog(VSC,FSC);PP=prog(VSP,FSP);vao=gl.createVertexArray();
+  pvao=gl.createVertexArray();gl.bindVertexArray(pvao);pbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,24,8);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,24,12);gl.bindVertexArray(null);
+  const arr=(fmt,layers)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,fmt,AW,AH,layers);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t};
+  texA=arr(gl.RGBA32F,4);texB=arr(gl.RGBA16F,7);
+  texG=tex2(gl.RGBA16UI,1,[gl.NEAREST,gl.NEAREST]);
+  const mip=()=>tex2(gl.RGBA8,10,[gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR]);texDD=mip();texLE=mip();texS=[mip(),mip()];
+  texD=tex2(gl.RGBA8,1,[gl.NEAREST,gl.NEAREST]);
+  texF=tex2(gl.RGBA8,1,[gl.LINEAR,gl.LINEAR]);
+  texC=tex2(gl.RGBA8,1,[gl.LINEAR,gl.LINEAR]);fbC=fb([texC]);fbG=fb([texG]);fbL=fb([texDD,texD,texLE]);fbF=[fb([texF,texS[0]]),fb([texF,texS[1]])];fbFP=fb([texF]);
+}
+// Write one object's baked weights into its atlas slot.
+function uploadObj(o){
+  use(o);const n=R,P=n*n,bA=new Float32Array(P*16),bB=new Float32Array(P*28);
+  for(let i=0;i<P;i++){
+    if(!mat[i]){bB[(3*P+i)*4+3]=-1;continue}
+    buildPixel(i,tmp);
+    for(let l=0;l<4;l++)for(let c=0;c<4;c++)bA[(l*P+i)*4+c]=tmp[l*4+c];
+    for(let l=0;l<3;l++)for(let c=0;c<4;c++)bB[(l*P+i)*4+c]=tmp[16+l*4+c];
+    const em=RULE[mat[i]].emit;
+    for(let c=0;c<3;c++){const e=lin(alb[i*3+c])*em;bB[(3*P+i)*4+c]=tmp[28+c]-e;bB[(6*P+i)*4+c]=e}
+    bB[(3*P+i)*4+3]=z[i];
+    for(let c=0;c<8;c++)bB[((4+(c>>2))*P+i)*4+(c&3)]=tmp[31+c];
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);
+  for(let l=0;l<4;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,o.slot[0],o.slot[1],l,n,n,1,gl.RGBA,gl.FLOAT,bA.subarray(l*P*4,(l+1)*P*4));
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);
+  for(let l=0;l<7;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,o.slot[0],o.slot[1],l,n,n,1,gl.RGBA,gl.FLOAT,bB.subarray(l*P*4,(l+1)*P*4));
+}
+const Z4=new Uint32Array(4);
+function gtArr(){const a=new Float32Array(48);objs.forEach((o,k)=>{if(o.glass)a.set([...o.glass.tint,o.glass.T],(k+1)*4)});return a}
+function rotArr(){const a=new Float32Array(24);objs.forEach((o,k)=>{a[(k+1)*2]=Math.cos(o.a);a[(k+1)*2+1]=Math.sin(o.a)});return a}
+function gpuFrame(){
+  const dpr=Math.min(2,window.devicePixelRatio||1),px=Math.max(1,Math.round(cv.clientWidth*dpr));
+  if(cv.width!==px){cv.width=px;cv.height=px}
+  gl.bindVertexArray(vao);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);
+  // 1. scene map
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbG);gl.viewport(0,0,SR,SR);gl.clearBufferuiv(gl.COLOR,0,Z4);
+  gl.useProgram(PG.p);gl.uniform1i(PG.u.B,1);gl.uniform2f(PG.u.VP,SR,SR);
+  [floor,...order].forEach(o=>{const c=Math.cos(o.a),sn=Math.sin(o.a),cx=o.x+o.n/2,cy=o.y+o.n/2,h=o.n/2*(Math.abs(c)+Math.abs(sn))+1;gl.uniform4f(PG.u.RECT,cx-h,cy-h,2*h,2*h);gl.uniform2f(PG.u.CEN,cx,cy);gl.uniform1f(PG.u.N,o.n);gl.uniform2f(PG.u.CS,c,sn);gl.uniform2i(PG.u.SLOT,o.slot[0],o.slot[1]);gl.uniform1f(PG.u.LIFT,o.lift);gl.uniform1ui(PG.u.ID,objs.indexOf(o)+1);gl.drawArrays(gl.TRIANGLES,0,6)});
+  // 1b. caustic photons from every glass pixel
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbC);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  if(causOn&&power>0){
+    gl.useProgram(PC.p);gl.uniform1i(PC.u.A,0);gl.uniform1i(PC.u.B,1);gl.uniform1f(PC.u.RR,300*300);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    for(const o of order){
+      if(!o.glass)continue;
+      gl.uniform2f(PC.u.CEN,o.x+o.n/2,o.y+o.n/2);gl.uniform1f(PC.u.N,o.n);gl.uniform2f(PC.u.CS,Math.cos(o.a),Math.sin(o.a));gl.uniform2i(PC.u.SLOT,o.slot[0],o.slot[1]);gl.uniform1f(PC.u.LIFT,o.lift);gl.uniform4f(PC.u.GTI,...o.glass.tint,o.glass.T);
+      for(const l of lamps){if(!l.on)continue;gl.uniform3f(PC.u.LP,l.x,l.y,l.z);gl.uniform3f(PC.u.LC,l.c[0]*power,l.c[1]*power,l.c[2]*power);gl.drawArrays(gl.POINTS,0,o.n*o.n)}
+    }
+    gl.disable(gl.BLEND);
+  }
+  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,texC);
+  // 2. nets fire: lamps with both shadow gates, particle lights, caustics, glass
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texG);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbL);gl.useProgram(PL.p);
+  gl.uniform1i(PL.u.G,2);gl.uniform1i(PL.u.A,0);gl.uniform1i(PL.u.B,1);
+  lamps.forEach((l,j)=>{gl.uniform4f(PL.u['L'+j],l.x,l.y,l.z,l.on?1:0);gl.uniform3f(PL.u['C'+j],l.c[0],l.c[1],l.c[2])});
+  gl.uniform2f(PL.u.PW,power,power);gl.uniform1f(PL.u.RR,300*300);gl.uniform1i(PL.u.SELF,selfOn?1:0);gl.uniform1i(PL.u.LIVE,liveOn?1:0);
+  gl.uniform1f(PL.u.MAXH,Math.max(...objs.filter(o=>o===floor||order.includes(o)).map(o=>o.maxz))+1);
+  gl.uniform2fv(PL.u['ROT[0]'],rotArr());gl.uniform4fv(PL.u['GT[0]'],gtArr());gl.uniform1i(PL.u.CA,8);gl.uniform1i(PL.u.CAUS,causOn?1:0);
+  const pl=partLights();gl.uniform4fv(PL.u['PLT[0]'],pl.p);gl.uniform3fv(PL.u['PCO[0]'],pl.c);gl.uniform1i(PL.u.NP,pl.n);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  // 3. blur pyramid of the lit scene, then bounce
+  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,texLE);gl.generateMipmap(gl.TEXTURE_2D);
+  // one bounce gathers from this frame's direct light; many bounces gather from last frame's full light
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,texDD);gl.generateMipmap(gl.TEXTURE_2D);
+  const many=bounceMode===2,src=many?texS[sIdx]:texDD;
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,src);if(many)gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,texD);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbF[many?1-sIdx:0]);gl.useProgram(PF.p);
+  gl.uniform1i(PF.u.G,2);gl.uniform1i(PF.u.A,0);gl.uniform1i(PF.u.B,1);gl.uniform1i(PF.u.LS,3);gl.uniform1i(PF.u.LE,6);gl.uniform1i(PF.u.D,4);gl.uniform1i(PF.u.DD,7);
+  gl.uniform1f(PF.u.BS,bounceMode?bounce:0);gl.uniform1i(PF.u.VIEW,view);gl.uniform1i(PF.u.OCC,occOn?1:0);gl.uniform2fv(PF.u['ROT[0]'],rotArr());
+  gl.drawArrays(gl.TRIANGLES,0,3);if(many)sIdx=1-sIdx;
+  // 3b. particles as glowing points on top
+  if(partsOn&&parts.length){
+    const buf=new Float32Array(parts.length*6);parts.forEach((q,k)=>{const f=q.k();buf.set([q.x,q.y,q.ember?3.5:4.5,q.c[0]*f,q.c[1]*f,q.c[2]*f],k*6)});
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbFP);gl.useProgram(PP.p);gl.uniform2f(PP.u.VP,SR,SR);gl.bindVertexArray(pvao);gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.DYNAMIC_DRAW);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.POINTS,0,parts.length);gl.disable(gl.BLEND);gl.bindVertexArray(vao);
+  }
+  // 4. to the screen
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(PS.p);
+  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,texF);gl.uniform1i(PS.u.F,5);gl.uniform2f(PS.u.V,cv.width,cv.height);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
+// ---------- CPU copy of one pixel, for the loupe ----------
+function at(x,y){
+  for(let k=order.length-1;k>=0;k--){const o=order[k],c=Math.cos(o.a),sn=Math.sin(o.a),dx=x+.5-o.x-o.n/2,dy=y+.5-o.y-o.n/2,lx=Math.floor(c*dx+sn*dy+o.n/2),ly=Math.floor(-sn*dx+c*dy+o.n/2);if(lx>=0&&ly>=0&&lx<o.n&&ly<o.n&&o.mat[ly*o.n+lx])return [o,ly*o.n+lx]}
+  return [floor,clamp(y,0,SR-1)*SR+clamp(x,0,SR-1)];
+}
+const heightAt=(x,y)=>{const [o,i]=at(x,y);return o.z[i]+o.lift};
+function gatesCPU(o,i,x,y,l){
+  const zz=o.z[i]+o.lift,lx=l.x-(x+.5),ly=l.y-(y+.5),lz=l.z-zz,pl=Math.hypot(lx,ly);
+  let gs=1,gv=1;
+  const c=Math.cos(o.a),sn=Math.sin(o.a),olx=c*lx+sn*ly,oly=-sn*lx+c*ly;
+  if(selfOn&&pl>=.5){let a=Math.atan2(oly,olx)/(Math.PI/4);if(a<0)a+=8;const d0=Math.floor(a)%8,t=a-Math.floor(a),hr=tmp[31+d0]*(1-t)+tmp[31+(d0+1)%8]*t;gs=clamp(.5+(lz/pl-hr)*3,0,1)}
+  if(liveOn){
+    if(lz<=0)gv=0;
+    else if(pl>=1){
+      const mh=Math.max(...[floor,...order].map(q=>q.maxz))+1,tMax=Math.min(1,(mh-zz)/lz);
+      if(tMax>0)for(let k=1;k<=40;k++){const t=tMax*k/40,s=pl*t;if(s<1.5)continue;const qx=x+.5+lx*t,qy=y+.5+ly*t;if(qx<0||qy<0||qx>=SR||qy>=SR)break;const hq=heightAt(Math.floor(qx),Math.floor(qy)),ray=zz+lz*t;gv=Math.min(gv,clamp(.5+(ray+.6+s*.01-hq)/(1+s*.05),0,1))}
+    }
+  }
+  return [gs,gv];
+}
+
+// ---------- particles: lava embers and fireflies, each one a light ----------
+let parts=[],partsOn=true,molten=null;
+function spawnEmber(){
+  const o=objs[4];if(!order.includes(o))return;
+  if(!molten){molten=[];for(let i=0;i<o.n*o.n;i++)if(o.mat[i]===5)molten.push(i)}
+  const i=molten[Math.floor(Math.random()*molten.length)],lx=i%o.n+.5-o.n/2,ly=Math.floor(i/o.n)+.5-o.n/2,c=Math.cos(o.a),sn=Math.sin(o.a);
+  parts.push({ember:true,x:o.x+o.n/2+c*lx-sn*ly,y:o.y+o.n/2+sn*lx+c*ly,z:o.lift+2,vx:(Math.random()-.5)*14,vy:(Math.random()-.5)*14-6,vz:14+Math.random()*16,t:0,life:1.4+Math.random()*1.8,c:[1,.42,.08],k(){const u=this.t/this.life;return Math.min(1,u*6)*(1-u)}});
+}
+function stepParticles(dt){
+  if(Math.random()<dt*22)spawnEmber();
+  while(parts.filter(q=>!q.ember).length<9)parts.push({ember:false,x:40+Math.random()*432,y:40+Math.random()*432,z:24+Math.random()*20,vx:0,vy:0,vz:0,t:0,life:1e9,ph:Math.random()*6.28,c:[.7,1,.3],k(){return .25+.75*Math.max(0,Math.sin(this.t*2.2+this.ph))**2}});
+  for(const q of parts){
+    q.t+=dt;
+    if(q.ember){q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;q.vx+=(Math.random()-.5)*40*dt;q.vy+=(Math.random()-.5)*40*dt}
+    else{q.vx+=(Math.random()-.5)*60*dt-(q.x-256)*.02*dt;q.vy+=(Math.random()-.5)*60*dt-(q.y-256)*.02*dt;q.vx*=.98;q.vy*=.98;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z=28+8*Math.sin(q.t*.7+q.ph)}
+  }
+  parts=parts.filter(q=>q.t<q.life&&q.x>-20&&q.y>-20&&q.x<532&&q.y<532);
+}
+const PLA=new Float32Array(128),PCA=new Float32Array(96);
+function partLights(){
+  let n=0;
+  if(partsOn)for(const q of parts){if(n>=32)break;const f=q.k();if(f<.05)continue;PLA.set([q.x,q.y,q.z,q.ember?42:56],n*4);PCA.set([q.c[0]*f*1.2,q.c[1]*f*1.2,q.c[2]*f*1.2],n*3);n++}
+  return {p:PLA,c:PCA,n};
+}
+
+// ---------- drawing ----------
+let pend=false,frames=0,fpsT=0,lc=0,looping=false,orbA=0;
+let settle=0;
+function requestRender(){if(bounceMode===2)settle=45;if(pend||looping)return;pend=true;requestAnimationFrame(tick)}
+function tick(){pend=false;frame(settle<=1);if(settle>0&&!looping){settle--;pend=true;requestAnimationFrame(tick)}}
+// One loop runs while anything moves on its own: particles or the orbiting lamp.
+function ensureLoop(){
+  if(looping||!ready)return;looping=true;let last=performance.now();fpsT=last;frames=0;
+  const f=t=>{
+    const dt=Math.min(.05,(t-last)/1000);last=t;
+    if(partsOn)stepParticles(dt);
+    if(orbitOn){orbA+=dt*.6;lamps[0].x=256+180*Math.cos(orbA);lamps[0].y=256+180*Math.sin(orbA)}
+    frame(++lc%15===0);frames++;
+    if(t-fpsT>500){$('fps').textContent=`${Math.round(frames*1000/(t-fpsT))} fps, all passes`;frames=0;fpsT=t}
+    if(partsOn||orbitOn)requestAnimationFrame(f);else{looping=false;$('fps').textContent='on GPU';requestRender()}
+  };
+  requestAnimationFrame(f);
+}
+function frame(withLoupe){if(ready)gpuFrame();overlay();if(withLoupe)loupe()}
+function overlay(){
+  const dpr=Math.min(2,window.devicePixelRatio||1),px=Math.max(1,Math.round(ov.clientWidth*dpr));
+  if(ov.width!==px){ov.width=px;ov.height=px}
+  const u=px/SR;oc.clearRect(0,0,px,px);
+  if(ready){
+    oc.strokeStyle='#ff5a3c';oc.lineWidth=2*dpr;
+    const cx=(sel[0]+.5)*u,cy=(sel[1]+.5)*u,s=Math.max(u,3*dpr);
+    oc.strokeRect(cx-s/2-dpr,cy-s/2-dpr,s+2*dpr,s+2*dpr);oc.beginPath();oc.arc(cx,cy,s+10*dpr,0,Math.PI*2);oc.stroke();
+  }
+  lamps.forEach((l,j)=>{
+    if(!l.on)return;
+    const cx=l.x*u,cy=l.y*u,r=13*dpr,col=`rgb(${l.c.map(v=>Math.round(v*255)).join(',')})`;
+    oc.beginPath();oc.arc(cx,cy,r,0,Math.PI*2);oc.fillStyle=power>0?col:'rgba(12,10,16,.7)';oc.fill();
+    oc.lineWidth=(j===cur?2.5:1.5)*dpr;oc.strokeStyle=j===cur?'#ffffff':'rgba(255,255,255,.6)';oc.stroke();
+    oc.fillStyle=power>0?'#16131b':col;oc.font=`600 ${13*dpr}px "IBM Plex Sans",sans-serif`;oc.textAlign='center';oc.textBaseline='middle';oc.fillText(l.n,cx,cy+dpr);
+  });
+}
+const f=v=>Math.abs(v)<.005?'0':v.toFixed(2).replace('-','−');
+const pct=v=>`${Math.round(v*100)}%`;
+function loupe(){
+  const el=$('loupe');
+  if(!ready){el.innerHTML='<h2>Loupe</h2><p class="lpm">Waiting for the weights.</p>';return}
+  const [x,y]=sel,[o,i]=at(x,y);use(o);buildPixel(i,tmp);
+  const px=new Uint8Array(4);gl.bindFramebuffer(gl.FRAMEBUFFER,fbF[0]);gl.readBuffer(gl.COLOR_ATTACHMENT0);gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  const l=lamps[cur].on?lamps[cur]:lamps[0],[gs,gv]=gatesCPU(o,i,x,y,l),NN=['Matte','Soft','Sharp','Back'];
+  el.innerHTML=`<div class="lph"><div class="sw" style="background:rgb(${px[0]},${px[1]},${px[2]})"></div><div><h2>${o.name}, pixel ${x}, ${y}</h2><p class="lpm">${PART[part[i]]} · ${MNAME[mat[i]]} rule · height ${f(o.z[i]+o.lift)}</p></div></div>
+  <div class="gts"><div><span>Baked self-shadow, lamp ${l.n}</span><b>${selfOn?pct(gs):'off'}</b></div><div><span>Live shadow from others, lamp ${l.n}</span><b>${liveOn?pct(gv):'off'}</b></div></div>
+  <details><summary>This pixel's 39 weights</summary>
+  <div class="tw"><table><caption>Layer 1: lamp direction → 4 neurons</caption><thead><tr><th scope="col">Neuron</th><th scope="col">x</th><th scope="col">y</th><th scope="col">z</th><th scope="col">bias</th></tr></thead><tbody>${
+    NN.map((n,k)=>`<tr><th scope="row">${n}</th>${[0,1,2,3].map(j=>`<td>${f(tmp[k*4+j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="cap" style="margin-top:10px">Horizon rise in 8 directions</p><div class="hzg">${ARW.map((a,j)=>`<span><b>${a}</b>${f(tmp[31+j])}</span>`).join('')}</div>
+  <div class="tw"><table><caption>Layer 2: 4 neurons → color</caption><thead><tr><th scope="col">Out</th>${NN.map(n=>`<th scope="col">${n}</th>`).join('')}<th scope="col">No lamp</th></tr></thead><tbody>${
+    ['Red','Green','Blue'].map((n,c)=>`<tr><th scope="row">${n}</th>${[0,1,2,3].map(j=>`<td>${f(tmp[16+c*4+j])}</td>`).join('')}<td>${f(tmp[28+c])}</td></tr>`).join('')}</tbody></table></div>
+  <button type="button" class="btn" id="cp">Copy this net</button></details>`;
+}
+$('loupe').addEventListener('click',async e=>{
+  const btn=e.target.closest('#cp');if(!btn)return;
+  const [x,y]=sel,[o,i]=at(x,y);use(o);buildPixel(i,tmp);const a=Array.from(tmp,v=>+v.toFixed(4));
+  const out={object:o.name,scenePixel:[x,y],part:PART[part[i]],rule:MNAME[mat[i]],activation:'relu then square',inputs:['Lx','Ly','Lz','1'],
+    layer1:{matte:a.slice(0,4),soft:a.slice(4,8),sharp:a.slice(8,12),back:a.slice(12,16)},layer2:{red:a.slice(16,20),green:a.slice(20,24),blue:a.slice(24,28)},noLamp:a.slice(28,31),
+    shadowGate:{directions:['E','SE','S','SW','W','NW','N','NE'],horizonRise:a.slice(31,39)}};
+  try{await navigator.clipboard.writeText(JSON.stringify(out,null,1));btn.textContent='Copied'}catch(_){btn.textContent='Copy was blocked here'}
+});
+
+// ---------- your image as a new object ----------
+function guess(r,g,b){
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),s=mx?(mx-mn)/mx:0;let h=0;
+  if(mx>mn){h=mx===r?((g-b)/(mx-mn)+6)%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60}
+  if(mx>.92&&s>.45)return 5;if(h>=28&&h<=62&&s>.4&&mx>.4)return 3;if(h>70&&h<170&&s>.3)return 4;if(s>.55&&mx>.45)return 2;return 1;
+}
+function imageObj(im){
+  const iw=im.width,ih=im.height,sc=Math.min(1,ON/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*sc)),h=Math.max(1,Math.round(ih*sc));
+  const n=Math.max(16,w,h),ox=(n-w)>>1,oy=(n-h)>>1,s=n/128;
+  const t=document.createElement('canvas');t.width=t.height=n;const tc=t.getContext('2d');tc.imageSmoothingEnabled=sc<1;tc.drawImage(im,ox,oy,w,h);
+  const px=tc.getImageData(0,0,n,n).data,P=n*n,m=new Uint8Array(P);
+  let clear=0;for(let y=oy;y<oy+h;y++)for(let x=ox;x<ox+w;x++)if(px[(y*n+x)*4+3]<128)clear++;
+  let bg=null;
+  if(!clear){const cs=[[ox,oy],[ox+w-1,oy],[ox,oy+h-1],[ox+w-1,oy+h-1]].map(([x,y])=>{const q=(y*n+x)*4;return [px[q],px[q+1],px[q+2]]}),av=[0,1,2].map(c=>cs.reduce((a,v)=>a+v[c],0)/4);if(cs.every(v=>Math.hypot(v[0]-av[0],v[1]-av[1],v[2]-av[2])<26))bg=av}
+  for(let i=0;i<P;i++){const q=i*4;if(px[q+3]<128)continue;if(bg&&Math.hypot(px[q]-bg[0],px[q+1]-bg[1],px[q+2]-bg[2])<30)continue;m[i]=1}
+  const D=new Float32Array(P),G=(x,y)=>x<0||y<0||x>=n||y>=n?0:D[y*n+x];
+  for(let i=0;i<P;i++)D[i]=m[i]?1e9:0;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;if(m[i])D[i]=Math.min(D[i],G(x-1,y)+1,G(x,y-1)+1,G(x-1,y-1)+1.41,G(x+1,y-1)+1.41)}
+  for(let y=n-1;y>=0;y--)for(let x=n-1;x>=0;x--){const i=y*n+x;if(m[i])D[i]=Math.min(D[i],G(x+1,y)+1,G(x,y+1)+1,G(x+1,y+1)+1.41,G(x-1,y+1)+1.41)}
+  let lu=new Float32Array(P);for(let i=0;i<P;i++)if(m[i]){const q=i*4;lu[i]=(.3*px[q]+.59*px[q+1]+.11*px[q+2])/255}
+  lu=boxBlur(lu,n,Math.max(1,Math.round(s)));
+  let hh=new Float32Array(P);for(let i=0;i<P;i++)if(m[i])hh[i]=2.6*Math.sqrt(D[i]*s)+2.5*s*(lu[i]-.5)+.5*s;
+  hh=boxBlur(boxBlur(hh,n,Math.max(1,Math.round(1.5*s))),n,Math.max(1,Math.round(1.5*s)));
+  const o=makeObj('Your image',n,SLOTS[3],Math.round(256-n/2),Math.round(256-n/2),4.4);let cnt=0;
+  for(let i=0;i<P;i++){if(!m[i])continue;cnt++;const q=i*4,r=px[q]/255,g=px[q+1]/255,bl=px[q+2]/255;o.z[i]=Math.max(.3*s,hh[i]);o.alb[i*3]=r;o.alb[i*3+1]=g;o.alb[i*3+2]=bl;o.mat[i]=guess(r,g,bl);o.thin[i]=clamp(1-D[i]/(8*s),.2,.95);o.part[i]=11}
+  return cnt?o:null;
+}
+const readImg=fl=>window.createImageBitmap?createImageBitmap(fl):new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(fl)});
+$('file').addEventListener('change',async e=>{
+  const fl=e.target.files&&e.target.files[0];e.target.value='';if(!fl||busy||!ready)return;
+  try{
+    const o=imageObj(await readImg(fl));
+    if(!o){$('finfo').textContent='No visible pixels found in that image.';return}
+    busyOn('Baking your image');await geom(o,0,.9);uploadObj(o);
+    if(custom){objs.splice(objs.indexOf(custom),1);order=order.filter(q=>q!==custom)}
+    custom=o;objs.push(o);order.push(o);sel=[o.x+(o.n>>1),o.y+(o.n>>1)];selectObj(o);counts();busyOff();
+    $('finfo').textContent=`Baked your image as a new object, ${o.n}×${o.n} px. Height and materials are guessed. Drag it around.`;
+    requestRender();
+  }catch(_){busyOff();$('finfo').textContent='Could not read that image. Try a PNG or JPEG.'}
+});
+
+// ---------- controls ----------
+function progress(p){$('bp').style.width=`${Math.round(clamp(p,0,1)*100)}%`}
+function busyOn(t){busy=true;$('bt').textContent=t;progress(0);$('busy').hidden=false}
+function busyOff(){busy=false;$('busy').hidden=true}
+function counts(){let c=0;for(const o of objs)for(let i=0;i<o.n*o.n;i++)if(o.mat[i])c++;$('npx').textContent=c.toLocaleString('en-US');$('nob').textContent=objs.length}
+function syncH(){const l=lamps[cur];$('hz').value=l.z;$('hzn').textContent=l.n;$('hzv').textContent=`${l.z} above the floor`}
+const press=(box,btn)=>{for(const b of box.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===btn))};
+$('bm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;press($('bm'),b);bounceMode=+b.dataset.v;requestRender()});
+$('vw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;press($('vw'),b);view=+b.dataset.v;requestRender()});
+$('tself').addEventListener('click',()=>{selfOn=!selfOn;$('tself').setAttribute('aria-pressed',String(selfOn));requestRender()});
+$('tlive').addEventListener('click',()=>{liveOn=!liveOn;$('tlive').setAttribute('aria-pressed',String(liveOn));requestRender()});
+$('tcaus').addEventListener('click',()=>{causOn=!causOn;$('tcaus').setAttribute('aria-pressed',String(causOn));requestRender()});
+$('tpart').addEventListener('click',()=>{partsOn=!partsOn;$('tpart').setAttribute('aria-pressed',String(partsOn));if(partsOn)ensureLoop();else{parts=[];requestRender()}});
+$('tocc').addEventListener('click',()=>{occOn=!occOn;$('tocc').setAttribute('aria-pressed',String(occOn));requestRender()});
+function selectObj(o){selObj=o;$('son').textContent=o.name;$('ssz').textContent=`(${o.n}×${o.n})`;const r=$('rot');r.disabled=o===floor;r.value=Math.round(o.a*180/Math.PI);$('rotv').textContent=o===floor?'the floor stays put':`${r.value}°`}
+$('rot').addEventListener('input',e=>{if(!selObj||selObj===floor)return;selObj.a=+e.target.value*Math.PI/180;$('rotv').textContent=`${e.target.value}°`;requestRender()});
+$('bs').addEventListener('input',e=>{bounce=+e.target.value;$('bsv').textContent=`${bounce.toFixed(1)}×`;requestRender()});
+$('hz').addEventListener('input',e=>{lamps[cur].z=+e.target.value;syncH();requestRender()});
+$('pw').addEventListener('input',e=>{power=+e.target.value;$('pwv').textContent=pct(power);requestRender()});
+$('l2').addEventListener('click',()=>{const on=!lamps[1].on;lamps[1].on=on;$('l2').setAttribute('aria-pressed',String(on));cur=on?1:0;syncH();requestRender()});
+$('ob').addEventListener('click',()=>{orbitOn?stopOrbit():startOrbit()});
+function startOrbit(){orbitOn=true;orbA=Math.atan2(lamps[0].y-256,lamps[0].x-256);$('ob').setAttribute('aria-pressed','true');ensureLoop()}
+function stopOrbit(){orbitOn=false;$('ob').setAttribute('aria-pressed','false');requestRender()}
+
+const pos=e=>{const r=ov.getBoundingClientRect();return [(e.clientX-r.left)/r.width*SR,(e.clientY-r.top)/r.height*SR,r.width/SR]};
+let down=null;
+ov.addEventListener('pointerdown',e=>{
+  e.preventDefault();if(!ready)return;
+  const [X,Y,k]=pos(e);let best=null,bd=26/k;
+  lamps.forEach((l,j)=>{if(!l.on)return;const d=Math.hypot(l.x-X,l.y-Y);if(d<bd){bd=d;best=j}});
+  try{ov.setPointerCapture(e.pointerId)}catch(_){}
+  down=[X,Y];
+  if(best!==null){drag={lamp:best};cur=best;if(best===0&&orbitOn)stopOrbit();syncH();requestRender();return}
+  const [o]=at(Math.floor(X),Math.floor(Y));
+  selectObj(o);
+  if(o!==floor){order=order.filter(q=>q!==o);order.push(o);drag={obj:o,dx:X-o.x,dy:Y-o.y,moved:false};ov.style.cursor='grabbing'}
+  else{drag={pick:true};sel=[clamp(Math.floor(X),0,SR-1),clamp(Math.floor(Y),0,SR-1)];requestRender()}
+});
+ov.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const [X,Y]=pos(e);
+  if(drag.lamp!==undefined){const l=lamps[drag.lamp];l.x=clamp(X,0,SR);l.y=clamp(Y,0,SR);requestRender()}
+  else if(drag.obj){if(Math.hypot(X-down[0],Y-down[1])>3)drag.moved=true;if(drag.moved){const o=drag.obj;o.x=Math.round(clamp(X-drag.dx,-o.n/2,SR-o.n/2));o.y=Math.round(clamp(Y-drag.dy,-o.n/2,SR-o.n/2));requestRender()}}
+  else if(drag.pick){sel=[clamp(Math.floor(X),0,SR-1),clamp(Math.floor(Y),0,SR-1)];requestRender()}
+});
+const end=e=>{
+  if(drag&&drag.obj&&!drag.moved&&down)sel=[clamp(Math.floor(down[0]),0,SR-1),clamp(Math.floor(down[1]),0,SR-1)];
+  drag=null;down=null;ov.style.cursor='grab';requestRender();
+};
+ov.addEventListener('pointerup',end);ov.addEventListener('pointercancel',end);
+const ro=new ResizeObserver(()=>{if(!looping)requestRender()});ro.observe(ov);
+
+// ---------- export: one object's nets as .safetensors, zipped with a README and a C# reader ----------
+function stBytes(o){
+  use(o);const n=R,P=n*n;
+  const l1=new Float32Array(P*16),l2=new Float32Array(P*12),nl=new Float32Array(P*3),gw=new Float32Array(P*3),hz=new Float32Array(P*8),ht=new Float32Array(P),mk=new Uint8Array(P);
+  for(let i=0;i<P;i++){
+    if(!mat[i])continue;buildPixel(i,tmp);mk[i]=1;ht[i]=z[i];
+    l1.set(tmp.subarray(0,16),i*16);l2.set(tmp.subarray(16,28),i*12);nl.set(tmp.subarray(28,31),i*3);hz.set(tmp.subarray(31,39),i*8);
+    const em=RULE[mat[i]].emit;for(let c=0;c<3;c++)gw[i*3+c]=lin(alb[i*3+c])*em;
+  }
+  const T=[['layer1','F32',[n,n,4,4],l1],['layer2','F32',[n,n,3,4],l2],['no_lamp','F32',[n,n,3],nl],['glow','F32',[n,n,3],gw],['horizon','F32',[n,n,8],hz],['height','F32',[n,n],ht],['mask','U8',[n,n],mk]];
+  const head={__metadata__:{format:'pixel-nets/1',object:o.name,size:String(n),training_steps:'0',activation:'relu then square',inputs:'lamp direction x, y, z (unit vector, object space, y down, z toward viewer), then 1',neurons:'matte, soft, sharp, back',gate:'clamp(0.5 + (dz/flat - horizon)*3, 0, 1) on matte, soft, sharp',horizon_directions:'E,SE,S,SW,W,NW,N,NE',falloff:'2.5/(1+d^2/300^2)',tone:'1-exp(-1.25v), then ^(1/2.2)'}};
+  let off=0;for(const [name,dt,shape,a] of T){head[name]={dtype:dt,shape,data_offsets:[off,off+a.byteLength]};off+=a.byteLength}
+  const enc=new TextEncoder();let js=JSON.stringify(head);js+=' '.repeat((8-enc.encode(js).length%8)%8);
+  const hb=enc.encode(js),len=new Uint8Array(8);new DataView(len.buffer).setUint32(0,hb.length,true);
+  return [len,hb,...T.map(t=>new Uint8Array(t[3].buffer))];
+}
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(parts){let c=0xFFFFFFFF;for(const p of parts)for(let i=0;i<p.length;i++)c=CRCT[(c^p[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipBlob(files){
+  const enc=new TextEncoder(),out=[],cd=[],now=new Date();let off=0;
+  const dt=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(),tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  for(const f of files){
+    const nm=enc.encode(f.name),size=f.parts.reduce((a,p)=>a+p.length,0),c=crc32(f.parts),h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,tm,true);h.setUint16(12,dt,true);h.setUint32(14,c,true);h.setUint32(18,size,true);h.setUint32(22,size,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+    d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x0800,true);d.setUint16(10,0,true);d.setUint16(12,tm,true);d.setUint16(14,dt,true);d.setUint32(16,c,true);d.setUint32(20,size,true);d.setUint32(24,size,true);d.setUint16(28,nm.length,true);d.setUint32(42,off,true);
+    out.push(new Uint8Array(h.buffer),nm,...f.parts);cd.push(new Uint8Array(d.buffer),nm);off+=30+nm.length+size;
+  }
+  const cdSize=cd.reduce((a,p)=>a+p.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdSize,true);e.setUint32(16,off,true);
+  return new Blob([...out,...cd,new Uint8Array(e.buffer)]);
+}
+const slug=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'object';
+function exportZip(o){
+  const name=slug(o.name),enc=new TextEncoder();
+  const readme=$('f-readme').textContent.replaceAll('OBJECT_NAME',o.name).replaceAll('OBJECT_FILE',name).replaceAll('OBJECT_SIZE',String(o.n));
+  return zipBlob([{name:`${name}.safetensors`,parts:stBytes(o)},{name:'README.md',parts:[enc.encode(readme.trim()+'\n')]},{name:'PixelNet.cs',parts:[enc.encode($('f-cs').textContent.trim()+'\n')]}]);
+}
+window.pixelNets={exportZip:k=>exportZip(objs.find(o=>o.name===k)||selObj||floor)};
+let downloads=null;
+async function setupDownloads(){
+  try{downloads=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(_){downloads=null}
+  $('dl').hidden=false;
+}
+$('dl').addEventListener('click',async()=>{
+  if(!selObj||busy)return;
+  const o=selObj,fn=`pixel-nets-${slug(o.name)}.zip`;$('dl').disabled=true;$('dlinfo').textContent=`Packing the ${o.name}'s weights…`;
+  try{
+    const blob=exportZip(o);
+    if(downloads){const r=await downloads.save({filename:fn,data:blob});$('dlinfo').textContent=r&&r.status==='saved'?`Saved ${fn}.`:`Sent ${fn}.`}
+    else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('dlinfo').textContent=`Saved ${fn}.`}
+  }
+  catch(err){$('dlinfo').textContent=err&&err.code==='declined'?'Download cancelled.':`Could not save the file (${(err&&err.code)||'unknown error'}).`}
+  $('dl').disabled=false;
+});
+
+async function boot(){
+  if(!gl){$('bt').textContent='This needs WebGL2, which this browser does not offer.';$('bp').parentNode.hidden=true;return}
+  try{setupGPU()}catch(err){$('bt').textContent='The GPU shader failed to start: '+String(err.message||err).slice(0,120);$('bp').parentNode.hidden=true;return}
+  busyOn('Baking the floor: 262,144 nets');
+  objs.forEach((o,k)=>{use(o);GEN[k]()});
+  await geom(floor,0,.55);uploadObj(floor);
+  const names=['medallion','orb','leaf','lava pool','glass lens','lantern'];
+  for(let k=1;k<objs.length;k++){$('bt').textContent=`Baking the ${names[k-1]}`;await geom(objs[k],.55+.07*(k-1),.55+.07*k);uploadObj(objs[k])}
+  counts();syncH();selectObj(objs[2]);ready=true;busyOff();requestRender();if(partsOn&&!still)ensureLoop();
+}
+boot();
+setupDownloads();
+}
+</script>
+</body>
+</html>

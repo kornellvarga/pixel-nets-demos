@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voxel Nets</title>
+<meta name="author" content="Kornél Lajos Varga">
+<meta name="description" content="A toy car lit by tiny neural nets, one per voxel or one per screen pixel, live in your browser. Load your own .glb model too.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Voxel lab: one neural net per voxel, or per pixel">
+<meta property="og:description" content="A toy car lit by tiny neural nets, one per voxel or one per screen pixel, live in your browser. Load your own .glb model too.">
+<meta property="og:url" content="https://kornellvarga.github.io/pixel-nets-demos/voxel-lab/">
+<meta property="og:image" content="https://kornellvarga.github.io/pixel-nets-demos/img/voxel-car.jpg">
+<meta property="og:image:alt" content="A green toy car with painted flames, made of voxels, in a ruin lit by lava and a lantern">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Same family as the other demos: graphite-plum ground, warm white ink, tomato accent, lilac support.
+   Laptop: big live view left, controls and the net inspector right. Phone: stacked, view on top. */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c;--sup:#a99be0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1560px;margin:0 auto;padding:clamp(16px,2.4vw,36px) max(2.6vw,16px)}
+h1,h2{font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,3.6vw,44px)}
+h2{font-size:20px;letter-spacing:0}
+[hidden]{display:none!important}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px;margin-bottom:18px}
+.sub{color:var(--dim);margin:8px 0 0;max-width:68ch}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px}
+.figs div{display:grid}
+.figs b{font-size:clamp(20px,2.2vw,28px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.figs span{font-size:13px;color:var(--dim)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:20px;align-items:start}
+.bench{position:relative;height:min(74vh,900px);min-height:420px;border-radius:14px;overflow:hidden;background:#0c0a10;border:1px solid var(--line)}
+.bench canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.busy{position:absolute;inset:auto 16px 16px;padding:12px 14px;border-radius:10px;background:rgba(22,19,27,.9);border:1px solid var(--line);font-size:14px}
+.hint{font-size:14px;color:var(--dim);margin:10px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.hint b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+.side{display:grid;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.lbl{display:block;font-size:14px;color:var(--dim);margin:14px 0 8px}
+.lbl:first-child{margin-top:0}
+.lbl b{color:var(--ink);font-weight:500}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 13px;border-radius:10px;border:1px solid var(--line);background:#2b2434;color:var(--ink);cursor:pointer}
+.seg button:hover{border-color:var(--sup)}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f0c}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+input[type=range]{width:100%;height:36px;margin:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+#chip{color:var(--ink);border-left:3px solid var(--acc);padding-left:10px}
+.bench.over::after{content:"Drop the .glb here";position:absolute;inset:0;display:grid;place-content:center;font-size:24px;background:rgba(22,19,27,.8);border:3px dashed var(--acc);border-radius:14px}
+.bench img{position:absolute;top:0;left:50%;height:100%;aspect-ratio:1;transform:translateX(-50%);pointer-events:none}
+.bench #split{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,.55);pointer-events:none}
+.tag{position:absolute;top:10px;font:500 13px/1 "IBM Plex Mono",monospace;background:rgba(12,10,16,.75);padding:7px 9px;border-radius:6px;pointer-events:none}
+.seg label{display:inline-flex;align-items:center;font-weight:500;font-size:15px;min-height:44px;padding:0 13px;border-radius:10px;border:1px dashed var(--sup);background:#2b2434;cursor:pointer}
+.seg label.on{background:var(--acc);color:#1b1210;border-color:var(--acc)}
+.seg input:focus-visible+label{outline:2px solid var(--sup);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.score{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px;margin:10px 0 0}
+.score b{font:500 15px/1.4 "IBM Plex Mono",monospace;text-align:right}
+.score .on{color:var(--acc)}
+.bench #dot{position:absolute;width:15px;height:15px;margin:-8px 0 0 -8px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(12,10,16,.8);pointer-events:none}
+.who{display:flex;align-items:center;gap:12px}
+.who i{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);flex:none}
+.who span{display:block;font-size:13px;color:var(--dim)}
+table{border-collapse:collapse;width:100%;font:12px/1.5 "IBM Plex Mono",monospace;margin-top:10px}
+th{font-weight:400;color:var(--dim);text-align:right;padding:2px 0 2px 6px}
+th:first-child{text-align:left;padding-left:0}
+td{text-align:right;padding:2px 0 2px 6px;font-variant-numeric:tabular-nums}
+@media(max-width:900px){
+.top{grid-template-columns:minmax(0,1fr)}
+.bench{height:52svh;min-height:300px}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <div>
+      <h1 id="title">One net per voxel</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <div class="figs">
+      <div><b id="nn">–</b><span id="nnl">nets, all run every frame</span></div>
+      <div><b>31</b><span>weights each</span></div>
+      <div><b id="steps">0</b><span id="stepsl">training steps</span></div>
+    </div>
+  </div>
+  <div class="top">
+    <div>
+      <div class="bench">
+        <canvas id="cv" aria-label="A ruin lit by tiny neural nets. Drag to look around, drag an object to turn it, drag the lantern to move it, tap anything to inspect its net."></canvas><i id="dot" hidden></i>
+        <img id="truth" alt="The same view rendered by Blender" hidden><i id="split" hidden></i><span class="tag" id="tagl" style="left:10px" hidden>Blender</span><span class="tag" id="tagr" style="right:10px" hidden>Nets</span>
+        <div class="busy" id="busy" role="status">Building the ruin</div>
+      </div>
+      <p class="hint"><span id="how">Drag to look around, scroll or pinch to zoom. Drag an object to tumble it. Drag the lantern. Tap a voxel to see its net.</span><b id="fps"></b></p>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <span class="lbl">Look</span>
+        <div class="seg" id="look">
+          <button type="button" data-v="voxels" aria-pressed="true">Voxels</button>
+          <button type="button" data-v="pixels" aria-pressed="false">Pixels</button>
+        </div>
+        <p class="note" id="looknote"></p>
+        <p class="note" id="chip" role="status" hidden></p>
+        <span class="lbl" style="margin-top:16px">On show</span>
+        <div class="seg" id="show">
+          <button type="button" data-v="ruin" aria-pressed="true">The ruin</button>
+          <button type="button" data-v="car" aria-pressed="false">Toy car</button>
+          <input type="file" id="file" accept=".glb,model/gltf-binary" class="vh"><label for="file">Your .glb model</label>
+        </div>
+        <p class="note" id="about">Load any .glb, or drop one on the picture. It becomes voxels right here in your browser and is not uploaded.</p>
+        <div id="minds" hidden>
+          <span class="lbl" style="margin-top:16px">Who wrote its nets</span>
+          <div class="seg" id="mind">
+            <button type="button" data-v="taught" aria-pressed="false">Trained on this car</button>
+            <button type="button" data-v="learned" aria-pressed="true">Learned materials</button>
+            <button type="button" data-v="rules" aria-pressed="false">Rules</button>
+          </div>
+          <p class="note" id="mindnote"></p>
+        </div>
+        <div id="exam" hidden>
+          <div class="seg" style="margin-top:12px"><button type="button" id="cmp" aria-pressed="false">Compare with Blender</button><button type="button" id="nextv" hidden>Next view</button></div>
+          <div id="marks" hidden>
+            <label class="lbl" for="wipe" style="margin-top:14px">Blender on the left, nets on the right</label>
+            <input type="range" id="wipe" min="0" max="100" value="50">
+            <div class="score" id="score"></div>
+            <p class="note" id="scoren"></p>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="controls">
+        <span class="lbl">Light to see</span>
+        <div class="seg" id="view">
+          <button type="button" data-v="0" aria-pressed="true">Full light</button>
+          <button type="button" data-v="1" aria-pressed="false">Direct only</button>
+          <button type="button" data-v="2" aria-pressed="false">Bounce only</button>
+          <button type="button" data-v="3" aria-pressed="false">Matte weights</button>
+        </div>
+        <span class="lbl">Lights</span>
+        <div class="seg" id="lights">
+          <button type="button" data-v="0" aria-pressed="true">Lantern</button>
+          <button type="button" data-v="1" aria-pressed="true">Ember</button>
+          <button type="button" data-v="2" aria-pressed="true">Moon</button>
+          <button type="button" data-v="car" id="beams" aria-pressed="true" hidden>Car lights</button>
+        </div>
+        <label class="lbl" for="bs">Bounced light: <b id="bsv">100%</b></label>
+        <input type="range" id="bs" min="0" max="1.5" step=".05" value="1">
+        <div class="seg" style="margin-top:8px"><button type="button" id="spin" aria-pressed="true">Objects turn</button></div>
+        <p class="note" id="tip"></p>
+      </div>
+      <div class="panel" id="loupe"><h2>Net inspector</h2><p class="note">Tap anything to read its 31 weights.</p></div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:28px">Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a>. Toy car by Guido Odendahl and Eric Chadwick (<a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar" style="color:inherit">Khronos sample</a>, CC0).</p>
+</main>
+
+<script src="core.js"></script>
+<script src="model.js"></script>
+<script src="behaviours.js"></script>
+<script src="behaviours-fine.js"></script>
+<script src="pixels.js"></script>
+<script>
+'use strict';
+const V = VoxelNets, $ = id => document.getElementById(id), {unit, dot, clamp} = V;
+const M = VoxelModel, NW = 512, NOBJ = 5, NL = 7;                  // nets sit in a 512-wide texture, in baking order
+
+const HEAD = `#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler3D;
+`;
+const VS = `#version 300 es
+void main(){gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0,1);}`;
+// Shared by the net pass and the screen pass: walking rays through the stage and the turning objects.
+const WALK = `
+uniform usampler3D uVol;
+uniform mat3 uR[${NOBJ}];uniform vec3 uC[${NOBJ}];uniform float uS[${NOBJ}],uBall[${NOBJ}];uniform ivec3 OFF[${NOBJ}];uniform vec3 DIM[${NOBJ}];uniform int uN,uOnly;      // uOnly: show just this object, in a black void
+const uint SOLID=0x80000000u,INSIDE=0xffffffu;
+vec3 toLocal(int o,vec3 p){return (p-uC[o])*uR[o]/uS[o]+DIM[o]*.5;}
+vec3 toWorld(int o,vec3 p){return uR[o]*(p-DIM[o]*.5)*uS[o]+uC[o];}
+// Empty cells store how far the nearest solid is, so the ray leaps that many cells at once.
+bool walk(int o,vec3 ro,vec3 rd,float tmin,float tmax,out float t,out uint id){
+  vec3 d=mix(rd,vec3(1e-6),lessThan(abs(rd),vec3(1e-6))),inv=1./d,dim=DIM[o];
+  vec3 a=-ro*inv,b=(dim-ro)*inv,lo=min(a,b),hi=max(a,b);
+  t=max(max(lo.x,max(lo.y,lo.z)),0.);float far=min(min(hi.x,min(hi.y,hi.z)),tmax);id=INSIDE;
+  if(t>=far)return false;
+  vec3 c=clamp(floor(ro+d*t),vec3(0),dim-1.),pos=step(0.,d);
+  for(int i=0;i<220;i++){
+    uint v=texelFetch(uVol,ivec3(c)+OFF[o],0).r;float r=1.;
+    if(v>=SOLID){if(t>=tmin){id=v&INSIDE;return true;}}else r=float(v);
+    vec3 e=mix(c+1.-r,c+r,pos),ts=(e-ro)*inv;
+    vec3 ax=ts.x<ts.y?(ts.x<ts.z?vec3(1,0,0):vec3(0,0,1)):(ts.y<ts.z?vec3(0,1,0):vec3(0,0,1));
+    t=max(t,dot(ts,ax));
+    if(t>=far)return false;
+    c=mix(clamp(floor(ro+d*t),c-r+1.,c+r-1.),e-1.+pos,ax);
+    if(any(lessThan(c,vec3(0)))||any(greaterThanEqual(c,dim)))return false;
+  }
+  return false;
+}
+// Nearest hit in the whole scene (or any hit, for shadows). "own" is the object the ray starts on; "skip" is left out.
+bool scene(vec3 ro,vec3 rd,int own,int skip,float tmax,bool shadow,out float t,out uint id,out int ob){
+  t=tmax;id=INSIDE;ob=-1;
+  for(int k=0;k<uN;k++){
+    int o=(k+1)%uN;if(o==skip||(uOnly>0&&o!=uOnly))continue;
+    if(o>0){vec3 q=uC[o]-ro;float b=dot(q,rd);if(dot(q,q)-b*b>uBall[o])continue;}     // misses the object's ball
+    float h;uint i;
+    if(walk(o,toLocal(o,ro),rd*uR[o]/uS[o],o==own?1.6*uS[o]:0.,t,h,i)){t=h;id=i;ob=o;if(shadow)return true;}
+  }
+  return ob>=0;
+}
+vec3 sky(vec3 d){
+  if(uOnly>0)return vec3(0);
+  float h=clamp(d.y,0.,1.);
+  return mix(vec3(.028,.034,.07),vec3(.006,.011,.034),pow(h,.6))+vec3(.05,.022,.03)*exp(-7.*abs(d.y));
+}
+ivec2 cellOf(uint id){return ivec2(int(id)%${NW},int(id)/${NW});}
+`;
+// Lamps 0 to 2 are the lantern, the ember and the moon; 3 to 6 are the car's two headlights and two rear lights.
+const LAMPS = `
+const int NL=${NL};
+uniform vec3 uLP[NL],uLC[NL];uniform vec4 uLD[NL];uniform float uLR[NL],uLStop[NL],uLit;uniform int uLitOb;      // uLD: where a car lamp points, and where its cone ends
+vec3 power(int l,vec3 L,float D){
+  vec3 c=uLC[l]*(l==2?1.:2.5/(1.+D*D/1400.));if(l<3)return c;
+  float k=smoothstep(uLD[l].w,1.,-dot(L,uLD[l].xyz));return c*k*(2.-k);
+}
+// The glass of the car's lamps shines with them.
+vec3 lit(vec3 noLamp,int o){return o==uLitOb?noLamp+max(noLamp-.03,vec3(0))*uLit:noLamp;}
+`;
+const MIRROR = `
+uniform sampler2DArray uW;uniform sampler2D uOut,uGather,uMirror,uBeam;uniform float uBack;
+vec4 sq(vec4 v){v=max(v,0.);return v*v;}
+// What a mirror sees in the voxel its ray hit. Nets that learned are run again from the mirror's side, because metallic
+// paint only flashes one way; the others hand over the light they gave off last frame.
+vec3 mirrored(uint id,int o,vec3 E){
+  ivec2 p=cellOf(id);vec4 out_=texelFetch(uOut,p,0),lamp=texelFetch(uW,ivec3(p,7),0);if(lamp.a<4.5)return out_.rgb;
+  vec4 n0=texelFetch(uW,ivec3(p,0),0),n1=texelFetch(uW,ivec3(p,1),0),n2=texelFetch(uW,ivec3(p,2),0),g=texelFetch(uGather,p,0);
+  mat4x3 L2=transpose(mat3x4(texelFetch(uW,ivec3(p,4),0),texelFetch(uW,ivec3(p,5),0),texelFetch(uW,ivec3(p,6),0)));
+  mat3 R=uR[o];vec3 N=R*normalize(n0.xyz),P=toWorld(o,texelFetch(uW,ivec3(p,8),0).xyz);vec4 beam=texelFetch(uBeam,p,0);float vis[NL]=float[NL](g.a,texelFetch(uMirror,p,0).a,out_.a,beam.x,beam.y,beam.z,beam.w);
+  vec3 c=(uOnly>0?vec3(0):lit(lamp.rgb,o))+uBack*(L2[0]+L2[3])*g.rgb;
+  for(int l=0;l<NL;l++){
+    if(uLC[l].r+uLC[l].g+uLC[l].b<=0.)continue;
+    vec3 d=uLP[l]-P;float D=length(d);vec3 L=d/D,h=normalize(L+E)*R;
+    vec3 act=sq(vec4(dot(n0,vec4(L*R,1)),dot(n1,vec4(h,1)),dot(n2,vec4(h,1)),0)).xyz;
+    c+=power(l,L,D)*(L2*vec4(act*smoothstep(-.08,.22,dot(N,L))*vis[l],0));
+  }
+  return c;
+}
+`;
+// How much of each car lamp a net can see. Its own pass, so a scene without a car pays nothing for it.
+const BEAMS = HEAD + WALK + LAMPS + `
+uniform sampler2DArray uW;uniform sampler2D uBeam;uniform int uCount,uFrame;uniform float uKeep;out vec4 o_;
+void main(){
+  ivec2 px=ivec2(gl_FragCoord.xy);int id=px.y*${NW}+px.x;if(id>=uCount)discard;
+  vec4 place=texelFetch(uW,ivec3(px,8),0),vis=texelFetch(uBeam,px,0);int o=int(place.w),ho;float th;uint hi;
+  vec3 N=uR[o]*normalize(texelFetch(uW,ivec3(px,0),0).xyz),P=toWorld(o,place.xyz);
+  vec3 rnd=fract(vec3(id%1021,id%1013,id%1009)*.61803399+float(uFrame%4096)*vec3(.8191725,.6710436,.5497005));
+  for(int k=0;k<4;k++){
+    int l=k+3;vec3 d=uLP[l]-P;float D=length(d);if(uLC[l].r<=0.||dot(N,d)<-.1*D||-dot(d,uLD[l].xyz)<=uLD[l].w*D)continue;
+    vec3 to=d+uLR[l]*(rnd*2.-1.);float T=length(to);vis[k]=mix(scene(P,to/T,o,-1,T-uLStop[l],true,th,hi,ho)?0.:1.,vis[k],uKeep);
+  }
+  o_=vis;
+}`;
+// The net pass: one fragment per net, not per screen pixel.
+const NETS = HEAD + WALK + LAMPS + MIRROR + `
+uniform vec3 uEye;uniform int uCount,uFrame,uRays,uView;uniform float uBounce;uniform vec3 uKeep;
+layout(location=0) out vec4 oSeen;layout(location=1) out vec4 oOut;layout(location=2) out vec4 oGather;layout(location=3) out vec4 oMirror;
+uint pcg(uint v){uint s=v*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
+void main(){
+  ivec2 px=ivec2(gl_FragCoord.xy);int id=px.y*${NW}+px.x;if(id>=uCount)discard;
+  // This voxel's 31 weights, and the open cell its rays start from.
+  vec4 n0=texelFetch(uW,ivec3(px,0),0),n1=texelFetch(uW,ivec3(px,1),0),n2=texelFetch(uW,ivec3(px,2),0),n3=texelFetch(uW,ivec3(px,3),0);
+  mat4x3 L2=transpose(mat3x4(texelFetch(uW,ivec3(px,4),0),texelFetch(uW,ivec3(px,5),0),texelFetch(uW,ivec3(px,6),0)));
+  vec3 noLamp=texelFetch(uW,ivec3(px,7),0).rgb;vec4 place=texelFetch(uW,ivec3(px,8),0);
+  int o=int(place.w);mat3 R=uR[o];bool learned=texelFetch(uW,ivec3(px,7),0).a>4.5;vec3 shown=lit(noLamp,o);if(uOnly>0)noLamp=shown=vec3(0);
+  vec3 n=normalize(n0.xyz),N=R*n,P=toWorld(o,place.xyz),E=normalize(uEye-P);
+  vec4 wasOut=texelFetch(uOut,px,0),wasG=texelFetch(uGather,px,0),wasM=texelFetch(uMirror,px,0);
+  vec3 vis=vec3(wasG.a,wasM.a,wasOut.a);
+  uint s=pcg(uint(id));vec4 rnd=vec4(s&1023u,(s>>10u)&1023u,(s>>20u)&1023u,pcg(s)&1023u)/1024.;
+  float f=float(uFrame%4096),th;uint hi;int ho;
+
+  vec3 seen=vec3(0),give=vec3(0);
+  vec4 beam=texelFetch(uBeam,px,0);
+  for(int l=0;l<NL;l++){
+    if(uLC[l].r+uLC[l].g+uLC[l].b<=0.)continue;
+    vec3 d=uLP[l]-P;float D=length(d);vec3 L=d/D;float face=dot(N,L),open=0.;bool back=face<0.&&L2[3].g>0.&&!learned;
+    // Lamps have a size: aim at different points on them, and shadows get soft edges.
+    int aims=max(uRays/(l==2?4:1),1);
+    if(l>2)open=beam[l-3];else if(face>-.1||back)for(int i=0;i<aims;i++){
+      vec2 u=fract(rnd.xy+rnd.zw*float(l)+(f*float(aims)+float(i))*vec2(.7548777,.5698403));float cz=u.x*2.-1.,a=u.y*6.2831853,q=sqrt(1.-cz*cz);
+      vec3 to=d+uLR[l]*vec3(q*cos(a),cz,q*sin(a));float T=length(to);
+      if(!scene(P,to/T,o,back?o:-1,T-uLStop[l],true,th,hi,ho))open+=1./float(aims);
+    }
+    if(l<3)vis[l]=open=mix(open,vis[l],uKeep.x);
+    // Lamp and viewer turn into the object's own space; then the net runs.
+    vec3 l0=L*R,h=normalize(L+E)*R,hn=normalize(l0+n);
+    vec4 act=sq(vec4(dot(n0,vec4(l0,1)),dot(n1,vec4(h,1)),dot(n2,vec4(h,1)),dot(n3,vec4(l0,1))));
+    vec4 gate=vec4(vec3(smoothstep(-.08,.22,face)),1.)*open;
+    vec3 lamp=power(l,L,D);
+    seen+=lamp*(L2*(act*gate));
+    act.yz=vec2(sq(vec4(dot(n1,vec4(hn,1)))).x,0.);      // what others see of it: no sharp shine
+    give+=learned?lamp*gate.x*(L2[0]*act.x+L2[3]*max(face,0.)):lamp*(L2*(act*gate));
+  }
+  // Bounced light: look around, read what the nets over there gave off last frame, weigh it with the Matte neuron.
+  vec3 G=vec3(0);
+  vec3 t1=normalize(abs(N.y)<.9?cross(N,vec3(0,1,0)):cross(N,vec3(1,0,0))),t2=cross(N,t1);
+  float b=n0.w,w=1.-b,norm=w*w*.5+w*b*1.3333+b*b;
+  for(int i=0;i<uRays;i++){
+    vec2 u=fract(rnd.xy+(f*float(uRays)+float(i))*vec2(.7548777,.5698403));float r=sqrt(u.x),a=u.y*6.2831853;
+    vec3 d=t1*r*cos(a)+t2*r*sin(a)+N*sqrt(1.-u.x);
+    vec3 c=scene(P,d,o,-1,400.,false,th,hi,ho)?(hi==INSIDE?vec3(0):texelFetch(uOut,cellOf(hi),0).rgb):sky(d);
+    G+=min(c,vec3(4))*sq(vec4(dot(n0,vec4(d*R,1)))).x/norm;
+  }
+  G=mix(G/float(uRays),wasG.rgb,uKeep.y);
+  // Shiny voxels also send one ray the mirror way.
+  // Nets that learned keep in their fourth column how much they mirror, and how blurred, as Blender measured it.
+  vec3 M=wasM.rgb,shine=learned?L2[3]:L2[1]+L2[2]*.04,base=L2[0]*(learned?2.*(w*w/3.+w*b+b*b):1.);float blur=learned?.02+.6*n3.w*n3.w:.1;
+  if(max(shine.r,max(shine.g,shine.b))>(learned?.03:.08)&&dot(N,E)>0.){
+    vec3 d=reflect(-E,N);vec2 u=fract(rnd.zw+f*vec2(.7548777,.5698403));float a=u.y*6.2831853;
+    d=normalize(d+(t1*cos(a)+t2*sin(a))*sqrt(u.x)*blur);
+    vec3 c=scene(P,d,o,-1,400.,false,th,hi,ho)?(hi==INSIDE?vec3(0):mirrored(hi,ho,-d)):sky(d);
+    M=mix(min(c,vec3(6)),M,uKeep.z);
+  }
+  vec3 bounce=uBounce*(base*G+shine*M);
+  if(uView==0)seen+=shown+bounce;else if(uView==1)seen+=shown;else if(uView==2)seen=bounce;else seen=n*.5+.5;
+  give+=noLamp+uBounce*(base+(learned?L2[3]:L2[1]))*G;
+  oSeen=vec4(seen,1);oOut=vec4(min(give,vec3(12)),vis.z);oGather=vec4(G,vis.x);oMirror=vec4(M,vis.y);
+}`;
+// Behind everything: the sky with its stars. In front: the lantern and its glow.
+const AIR = `
+vec3 backdrop(vec3 d,int view){
+  vec3 c=view<2?sky(d)*.45:vec3(.004);vec2 g=vec2(atan(d.z,d.x)*90.,d.y*110.),k=floor(g);float h=fract(sin(dot(k,vec2(127.1,311.7)))*43758.5453);
+  if(uOnly==0&&view<2&&h>.985&&d.y>0.)c+=smoothstep(.22,.0,length(fract(g)-.5))*(h-.985)*50.;
+  return c;
+}
+vec3 lantern(vec3 c,vec3 eye,vec3 d,float t,vec3 at,vec3 col,int view){
+  if(col.r<=0.||view==3)return c;
+  vec3 v=at-eye;float b=dot(v,d),m=sqrt(max(dot(v,v)-b*b,0.));if(b<t)c=mix(c,col*3.5,smoothstep(1.7,1.4,m))+col*.22*exp(-m*.55);return c;
+}
+`;
+// The voxel look's screen pass: find the voxel behind each screen pixel and look up what its net said.
+const SCREEN = HEAD + WALK + AIR + `
+uniform sampler2D uSeen;uniform vec3 uEye,uRight,uUp,uFwd,uLamp,uLampC;uniform vec2 uRes;uniform float uTan;uniform int uPick,uView,uAA;out vec4 o;
+void main(){
+  vec3 sum=vec3(0);
+  for(int s=0;s<uAA;s++){
+    vec2 j=uAA==1?vec2(0):(s==0?vec2(-.25,.12):vec2(.25,-.12));
+    vec2 q=(gl_FragCoord.xy+j-.5*uRes)/uRes.y*2.*uTan;vec3 d=normalize(uFwd+q.x*uRight+q.y*uUp),c;
+    float t;uint id;int ob;
+    if(scene(uEye,d,-1,-1,900.,false,t,id,ob)){
+      c=id==INSIDE?vec3(0):texelFetch(uSeen,cellOf(id),0).rgb;
+      if(int(id)==uPick)c=mix(c,vec3(1.6,.35,.18),.75);
+    }else{c=backdrop(d,uView);t=900.;}
+    c=lantern(c,uEye,d,t,uLamp,uLampC,uView);
+    sum+=min(c,vec3(12));
+  }
+  o=vec4(sum/float(uAA),1);
+}`;
+const BLUR = HEAD + `uniform sampler2D uT;uniform vec2 uD;uniform float uCut;out vec4 o;
+void main(){vec2 s=vec2(textureSize(uT,0)),uv=gl_FragCoord.xy*(uCut>0.?4.:1.)/s;vec3 c=vec3(0);float w=0.;
+for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);vec3 v=texture(uT,uv+uD*float(i)/s).rgb;c+=g*max(v-uCut,vec3(0));w+=g;}o=vec4(c/w,1);}`;
+const SHOW = HEAD + `uniform sampler2D uT,uB;uniform vec2 uRes;uniform int uView,uOnly;out vec4 o;
+void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 c=texture(uT,uv).rgb;
+if(uView==3){o=vec4(c,1);return;}
+if(uOnly==0){c+=texture(uB,uv).rgb*.35;uv-=.5;c*=1.-.45*dot(uv,uv);}
+o=vec4(pow(1.-exp(-1.25*c),vec3(1./2.2)),1);}`;
+
+const cv = $('cv'), gl = cv.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+const fail = m => { $('busy').hidden = false; $('busy').textContent = m; };
+function program(fs, vs = VS) {
+  const p = gl.createProgram(); let log = '';
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); log += gl.getShaderInfoLog(s) || ''; }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader: ' + log + gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[n] = gl.getUniformLocation(p, n); }
+  return {p, u};
+}
+function texture(type, filter) {
+  const t = gl.createTexture(); gl.bindTexture(type, t);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(type, k, filter);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(type, k, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function target(w, h, n, filter) {
+  const fb = gl.createFramebuffer(), tex = []; gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  for (let i = 0; i < n; i++) { const t = texture(gl.TEXTURE_2D, filter); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); tex.push(t); }
+  gl.drawBuffers(tex.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  return {fb, tex, w, h, free() { tex.forEach(t => gl.deleteTexture(t)); gl.deleteFramebuffer(fb); }};
+}
+const bind = (slot, type, tex, loc) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(type, tex); gl.uniform1i(loc, slot); };
+
+// ---------- state ----------
+// Turns are 3 × 3 matrices, column by column.
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mul = (a, b) => { const r = []; for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) r.push(a[k] * b[c * 3] + a[3 + k] * b[c * 3 + 1] + a[6 + k] * b[c * 3 + 2]); return r; };
+const turn = (ax, a) => { const [x, y, z] = unit(ax), c = Math.cos(a), s = Math.sin(a), t = 1 - c; return [t*x*x+c, t*x*y+s*z, t*x*z-s*y, t*x*y-s*z, t*y*y+c, t*y*z+s*x, t*x*z+s*y, t*y*z-s*x, t*z*z+c]; };
+const tidy = m => { const x = unit(m.slice(0, 3)), k = dot(x, m.slice(3, 6)), y = unit(m.slice(3, 6).map((v, i) => v - k * x[i])); return [...x, ...y, x[1]*y[2]-x[2]*y[1], x[2]*y[0]-x[0]*y[2], x[0]*y[1]-x[1]*y[0]]; };
+const START = [I3, turn([0, 1, 0], .5), turn([1, .3, 0], .6), turn([0, 1, 0], .75), turn([1, 1, 0], .3)];
+let objs = [];
+const S = {yaw: .72, pitch: .42, dist: 212, aim: [78, 22, 80], lamp: [112, 46, 122], on: [1, 1, 1], view: 0, bounce: 1, spin: !matchMedia('(prefers-reduced-motion:reduce)').matches, pick: -1, keep: 0, rays: 4, scale: 1, aa: 2, set: 'ruin', mind: 'learned', view0: -1, look: 'voxels', soft: 4, beams: 1};
+const TAN = Math.tan(.36), LANTERN = [1.15, .86, .56];
+let skin = null, behind = null, pane = null, one = null, beamA, beamB;                         // the pixel look's surfaces; what each net sees of the car's lamps
+let vols, nets, total = 0, P, A, B, weights, volume, screen, blurA, blurB, frame = 0;
+
+function camera() {
+  if (S.view0 >= 0) { const v = car.J.exam[S.view0], o = objs[objs.length - 1]; return {eye: o.at.map((a, k) => a + v.eye[k] * car.J.dist * o.scale), f: v.eye.map(a => -a), r: v.right, u: v.up}; }
+  const cp = Math.cos(S.pitch), f = [-Math.sin(S.yaw) * cp, -Math.sin(S.pitch), -Math.cos(S.yaw) * cp];
+  const dist = S.dist * Math.max(1, 1.25 / (cv.clientWidth / cv.clientHeight));       // narrow screens step back
+  const r = [Math.cos(S.yaw), 0, -Math.sin(S.yaw)], u = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  return {eye: S.aim.map((a, k) => a - f[k] * dist), f, r, u};
+}
+const intoObject = (o, v) => [0, 1, 2].map(c => dot(o.R.slice(c * 3, c * 3 + 3), v));
+const toWorld = (o, v) => [0, 1, 2].map(k => o.at[k] + o.scale * [0, 1, 2].reduce((s, c) => s + o.R[c * 3 + k] * (v[c] - o.dim[c] / 2), 0));
+// The toy car's lamps, in its own voxels: where, which way, color, size, and the cosine where the cone ends.
+const CAR_LAMPS = [
+  ...[10.8, 75.2].map(x => ({at: [x, 25.6, 175], to: unit([0, -.1, 1]), c: [2.5, 2.2, 1.65], r: 1.1, end: .84})),
+  ...[8.7, 77.3].map(x => ({at: [x, 25.8, 1], to: unit([0, -.15, -1]), c: [.7, .03, .015], r: 1.3, end: .1})),
+];
+const DARK = {p: [0, 999, 0], c: [0, 0, 0], r: 0, stop: 0, d: [0, 1, 0, 2]}, shining = () => S.set === 'car' && S.view0 < 0 && !!S.beams;
+function lampList() {
+  if (S.view0 >= 0) { const o = objs[objs.length - 1], s = car.J.exam[S.view0].sun; return [DARK, DARK, {...DARK, p: o.at.map((a, k) => a + s[k] * 3000), c: [1, 1, 1], r: 3000 * Math.tan(1.25 * Math.PI / 180)}, DARK, DARK, DARK, DARK]; }
+  const t = performance.now() / 1000, fl = 1 + .06 * Math.sin(t * 9) + .05 * Math.sin(t * 23.7), me = objs[objs.length - 1];
+  return [...[
+    {p: S.lamp, c: LANTERN, r: 1.6, stop: 1},
+    {p: objs.find(o => o.name === 'Ember cage').at, c: [1.5 * fl, .62 * fl, .2 * fl], r: 2.2, stop: 5.6},            // inside the ember, so rays stop at its skin
+    {p: [60, 420, -560], c: [.3, .42, .75], r: 9, stop: 0},
+  ].map((l, i) => ({...DARK, ...l, c: S.on[i] ? l.c : DARK.c})), ...CAR_LAMPS.map(l => !shining() ? DARK : {p: toWorld(me, l.at), c: l.c, r: l.r, stop: .4, d: [...[0, 1, 2].map(k => [0, 1, 2].reduce((s, c) => s + me.R[c * 3 + k] * l.to[c], 0)), l.end]})];
+}
+function lampUniforms(u, L) {
+  gl.uniform3fv(u.uLP, L.flatMap(l => l.p)); gl.uniform3fv(u.uLC, L.flatMap(l => l.c)); gl.uniform4fv(u.uLD, L.flatMap(l => l.d)); gl.uniform1fv(u.uLR, L.map(l => l.r)); gl.uniform1fv(u.uLStop, L.map(l => l.stop));
+  gl.uniform1i(u.uLitOb, S.set === 'car' ? objs.length - 1 : -1); gl.uniform1f(u.uLit, S.beams ? 12 : -1);
+}
+function sceneUniforms(u) {
+  gl.uniformMatrix3fv(u.uR, false, objs.flatMap(o => o.R)); gl.uniform3fv(u.uC, objs.flatMap(o => o.at)); gl.uniform1fv(u.uS, objs.map(o => o.scale));
+  gl.uniform3iv(u.OFF, objs.flatMap(o => o.off)); gl.uniform3fv(u.DIM, objs.flatMap(o => o.dim)); gl.uniform1fv(u.uBall, objs.map(o => o.ball)); gl.uniform1i(u.uN, objs.length); gl.uniform1i(u.uOnly, S.view0 >= 0 ? objs.length - 1 : 0);
+  bind(0, gl.TEXTURE_3D, volume, u.uVol);
+}
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2) * S.scale, w = Math.max(2, Math.round(cv.clientWidth * d)), h = Math.max(2, Math.round(cv.clientHeight * d));
+  if (screen && screen.w === w && screen.h === h) return;
+  [screen, blurA, blurB, behind, pane, one].forEach(t => t && t.free()); behind = pane = one = null;
+  cv.width = w; cv.height = h; screen = target(w, h, 1, gl.LINEAR);
+  blurA = target(Math.ceil(w / 4), Math.ceil(h / 4), 1, gl.LINEAR); blurB = target(Math.ceil(w / 4), Math.ceil(h / 4), 1, gl.LINEAR);
+}
+function pass(prog, to, w, h) { gl.useProgram(prog.p); gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); return prog.u; }
+const draw = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+// ---------- quality ----------
+// Each look has a ladder of settings, best first: samples per pixel, bounce rays per net, sharpness. Voxels give up rays
+// first, because those cost them the most; pixels give up edge smoothing first.
+const LADDER = {
+  voxels: [[2, 4, 1], [2, 2, 1], [2, 1, 1], [1, 1, 1], [1, 1, .84], [1, 1, .7], [1, 1, .59], [1, 1, .5], [1, 1, .35], [1, 1, .25]],
+  pixels: [[4, 4, 1], [2, 4, 1], [2, 2, 1], [1, 2, 1], [1, 1, 1], [1, 1, .84], [1, 1, .7], [1, 1, .59], [1, 1, .5], [1, 1, .35], [1, 1, .25]],
+};
+const dense = () => Math.min(devicePixelRatio || 1, 2), median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+const steps = () => LADDER[S.look].filter(([, , s]) => s === 1 || s * dense() > .49);           // never below half a pixel per screen point
+// How much work a setting is, for the nets and for the picture. Measured on an RTX 4090 and on Intel UHD graphics.
+const work = ([n, rays, s]) => [rays + 1, S.look === 'pixels' ? n * (s * s + .08) : (.4 + .6 * n) * (s * s + .25)];
+let level = 0, era = 0, timer, ups = 0, downs = 0, rest = 0, patience = 4000, climbed = -1e9, fit = false;
+const asked = [], spent = {nets: 0, beams: 0, screen: 0}, seen = {dt: [], nets: [], beams: [], screen: []};
+const forget = () => { era++; ups = downs = 0; for (const k in seen) seen[k] = []; };
+function setLevel(l) { l = Math.min(l, steps().length - 1); const [n, rays, scale] = steps()[level = l]; Object.assign(S, {aa: Math.min(n, 2), soft: n, rays, scale}); forget(); }
+// The best setting that should take at most `budget` ms, going by what the present one takes. Where even the lightest is
+// too slow, stop at the one that comes close to it: blur has to buy speed, and for voxels it buys very little.
+function bestLevel(ms, budget) {
+  const all = steps(), now = work(all[level]), cost = all.map(l => { const w = work(l); return ms.nets * w[0] / now[0] + ms.screen * w[1] / now[1]; });
+  const most = Math.max(budget, cost[all.length - 1] * (S.look === 'pixels' ? 1.1 : 1.25)); return cost.findIndex(c => c <= most);
+}
+// Draws a few frames and waits for each, which tells the GPU's speed in any browser. Sleepy chips need `least` ms of work
+// before they run at full speed, so only the later half counts.
+function timeFrames(count, least) {
+  const px = new Uint8Array(4), wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now(); }, a = [], b = [];
+  resize(); const from = performance.now();
+  for (let i = 0, gone = 0; !a.length || gone < 1200 && (i < count || gone < least); i++, gone = performance.now() - from) {
+    const cam = camera(), L = lampList(), t0 = wait(); if (shining()) runBeams(L, 16); runNets(cam, 16, L); const t1 = wait(); drawScreen(cam, L); const t2 = wait();
+    if (i) { a.push(t1 - t0); b.push(t2 - t1); }                                                // the first one also prepares the shaders
+  }
+  const late = v => median(v.slice(v.length >> 1)); return {nets: late(a), screen: late(b)};
+}
+// A new scene or look: time it at a light setting while the page still says it is loading, then start with what fits.
+function tune() {
+  fit = false; const all = steps(); setLevel(all.findIndex(l => l[0] === 1 && l[1] === 1)); const ms = timeFrames(8, 350);
+  // One sharp sample per pixel takes the pixel look about nine times as long as the voxels take to draw.
+  if (S.look === 'voxels') { const d = dense(); S.weak = ms.nets + 9 * ms.screen * (1 / d / d + .25) / 1.25 > 22; }
+  setLevel(bestLevel(ms, 15)); patience = 4000; climbed = -1e9; rest = performance.now() + 1000; last = performance.now();
+}
+// While running: step down when the GPU is too slow, and back up when it has time to spare. Medians, so one hiccup changes nothing.
+function watch(now) {
+  if (seen.dt.length < 12 || seen.dt.reduce((a, b) => a + b, 0) < 700) return;
+  const dt = median(seen.dt), known = timer && seen.nets.length > 3 && seen.screen.length > 3; avg = seen.dt.reduce((a, b) => a + b, 0) / seen.dt.length;
+  let ms = null; if (known) { for (const k in spent) spent[k] = seen[k].length ? median(seen[k]) : 0; ms = {nets: spent.nets + spent.beams, screen: spent.screen}; }
+  for (const k in seen) seen[k] = [];
+  if (now < rest || working) return;
+  const all = ms && ms.nets + ms.screen, late = dt > 19 && (!ms || all > 18.5);
+  if (late) { ups = 0; if (++downs < 2) return; } else { downs = 0; if (!level || (ms ? bestLevel(ms, 13) >= level : dt > 19)) { ups = 0; return; } if (++ups < 3 || now - climbed < patience) return; }
+  if (!ms) { ms = timeFrames(4, 0); last = performance.now(); }                                   // no GPU clock in this browser
+  const to = bestLevel(ms, late ? 15 : 13);
+  if (late && to > level) { if (now - climbed < 6000) patience = Math.min(patience * 2, 60000); setLevel(to); aboutChip(); }
+  else if (!late && to < level) { climbed = now; setLevel(to); aboutChip(); }
+  else { forget(); if (!timer) { climbed = now; patience = Math.min(patience * 2, 60000); rest = now + patience; } }
+}
+function timed(name, fn) {
+  if (!timer || asked.length > 8) return fn();
+  const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); fn(); gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push([name, q, era]);
+}
+function readTimers() {
+  const broken = gl.getParameter(timer.GPU_DISJOINT_EXT);
+  while (asked.length && gl.getQueryParameter(asked[0][1], gl.QUERY_RESULT_AVAILABLE)) {
+    const [n, q, e] = asked.shift(), ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q);
+    if (!broken && e === era) seen[n].push(ms);
+  }
+}
+// The chip's plain name, such as "Intel UHD Graphics", and whether it is the kind built into a processor.
+function chip() {
+  const x = gl.getExtension('WEBGL_debug_renderer_info'), full = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), m = full.match(/^ANGLE \([^,]+, (.+?)(?: \(0x| Direct3D| OpenGL|,|\)$)/);
+  const name = (m ? m[1] : full).replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ').trim(), known = /intel|radeon|geforce|nvidia|adreno|mali|apple/i.test(name) && name.length < 50;
+  return {name: known ? name : 'a graphics chip', shared: /intel(?!.*\barc\b)|radeon( vega \d+)?( graphics)?$/i.test(name)};
+}
+
+// How much of the last frame to keep: shadows settle in 60 ms, bounces in 350, reflections in 100, at any frame rate.
+// The first frames average evenly, so the light is there at once.
+const keep = (dt, ms, least) => Math.min(S.keep / (S.keep + 1), Math.max(Math.exp(-dt / ms), least));
+function runBeams(L, dt) {
+  const u = pass(P.beams, beamB.fb, NW, beamB.h); sceneUniforms(u); lampUniforms(u, L); bind(1, gl.TEXTURE_2D_ARRAY, weights, u.uW); bind(2, gl.TEXTURE_2D, beamA.tex[0], u.uBeam);
+  gl.uniform1i(u.uCount, total); gl.uniform1i(u.uFrame, frame); gl.uniform1f(u.uKeep, keep(dt, 60, .75)); draw(); [beamA, beamB] = [beamB, beamA];
+}
+function runNets(cam, dt, L) {
+  const u = pass(P.nets, B.fb, NW, B.h);
+  sceneUniforms(u); bind(1, gl.TEXTURE_2D_ARRAY, weights, u.uW);
+  bind(2, gl.TEXTURE_2D, A.tex[1], u.uOut); bind(3, gl.TEXTURE_2D, A.tex[2], u.uGather); bind(4, gl.TEXTURE_2D, A.tex[3], u.uMirror);
+  bind(5, gl.TEXTURE_2D, beamA.tex[0], u.uBeam); gl.uniform3fv(u.uEye, cam.eye); lampUniforms(u, L); gl.uniform1f(u.uBack, S.bounce);
+  gl.uniform1i(u.uCount, total); gl.uniform1i(u.uFrame, frame); gl.uniform1i(u.uRays, S.rays); gl.uniform1i(u.uView, S.view); gl.uniform1f(u.uBounce, S.bounce);
+  gl.uniform3f(u.uKeep, keep(dt, 60, .5), keep(dt, 350, .9), keep(dt, 100, .6)); S.keep++;
+  draw(); [A, B] = [B, A]; frame++;
+}
+function drawVoxels(cam) {
+  const u = pass(P.screen, screen.fb, screen.w, screen.h);
+  sceneUniforms(u); bind(1, gl.TEXTURE_2D, A.tex[0], u.uSeen);
+  gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u); gl.uniform3fv(u.uFwd, cam.f);
+  gl.uniform3fv(u.uLamp, S.lamp); gl.uniform3fv(u.uLampC, S.on[0] && S.view0 < 0 ? LANTERN : [0, 0, 0]);
+  gl.uniform2f(u.uRes, screen.w, screen.h); gl.uniform1f(u.uTan, TAN); gl.uniform1i(u.uPick, S.pick); gl.uniform1i(u.uView, S.view); gl.uniform1i(u.uAA, S.aa);
+  draw();
+}
+// The pixel look: find the true surfaces, then every pixel writes and runs its own net. Several times per frame, each
+// time shifted by part of a pixel, so edges come out smooth.
+const SHIFTS = {1: [[0, 0]], 2: [[-.25, .12], [.25, -.12]], 4: [[-.125, -.375], [.375, -.125], [-.375, .125], [.125, .375]]};
+function drawPixels(cam, L) {
+  const G = PixelNets, w = screen.w, h = screen.h, me = objs.length - 1, shifts = SHIFTS[S.soft], worn = objs[me].form ? null : skin, glass = worn && worn.panes.length;
+  if (!behind) { behind = G.surfaces(gl, w, h); one = target(w, h, 1, gl.NEAREST); } if (glass && !pane) pane = G.surfaces(gl, w, h);
+  shifts.forEach((jit, n) => {
+    G.begin(gl, behind);
+    objs.forEach((o, i) => { if (S.view0 >= 0 && i !== me) return; if (o.form) G.drawShape(gl, P.forms[o.form], volume, behind, o, i, cam, TAN, jit); else if (worn) G.drawMesh(gl, P.mesh, worn.solid, behind, o, i, cam, TAN, jit); });
+    if (glass) { G.begin(gl, pane); G.drawMesh(gl, P.mesh, skin.panes, pane, objs[me], me, cam, TAN, jit); }
+    gl.disable(gl.DEPTH_TEST);
+    let u = pass(P.pixels, one.fb, w, h); sceneUniforms(u); lampUniforms(u, L); G.view(gl, u, cam, TAN, one, jit);
+    bind(1, gl.TEXTURE_2D_ARRAY, weights, u.uW); bind(2, gl.TEXTURE_2D, A.tex[1], u.uOut); bind(3, gl.TEXTURE_2D, A.tex[2], u.uGather); bind(4, gl.TEXTURE_2D, A.tex[3], u.uMirror); bind(5, gl.TEXTURE_2D, beamA.tex[0], u.uBeam);
+    const from = s => [u.uWhere, u.uFace, u.uSkin, u.uMore].forEach((loc, k) => bind(6 + k, gl.TEXTURE_2D, s.tex[k], loc)); from(behind); bind(10, gl.TEXTURE_2D, behind.tex[0], u.uFront);
+    gl.uniform3fv(u.uLamp, S.lamp); gl.uniform3fv(u.uLampC, S.on[0] && S.view0 < 0 ? LANTERN : [0, 0, 0]); gl.uniform1f(u.uBounce, S.bounce); gl.uniform1f(u.uBack, S.bounce);
+    gl.uniform1i(u.uView, S.view); gl.uniform1i(u.uByRules, S.mind === 'rules' ? 1 : 0); gl.uniform1i(u.uBeams, shining() ? 1 : 0); gl.uniform1i(u.uPane, 0); draw();
+    // Glass goes on top: its own shine, plus what is behind it, tinted.
+    if (glass) { from(pane); gl.uniform1i(u.uPane, 1); gl.enable(gl.BLEND); const t = S.view === 3 ? [0, 0, 0] : skin.tint; gl.blendColor(t[0], t[1], t[2], 1); gl.blendFunc(gl.ONE, gl.CONSTANT_COLOR); draw(); gl.disable(gl.BLEND); }
+    u = pass(P.add, screen.fb, w, h); bind(0, gl.TEXTURE_2D, one.tex[0], u.uT); gl.uniform1f(u.uK, 1 / shifts.length); if (n) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } draw(); gl.disable(gl.BLEND);
+  });
+}
+function drawScreen(cam, L) {
+  if (S.look === 'pixels') drawPixels(cam, L); else drawVoxels(cam);
+  let u;
+  u = pass(P.blur, blurA.fb, blurA.w, blurA.h); bind(0, gl.TEXTURE_2D, screen.tex[0], u.uT); gl.uniform2f(u.uD, 4, 0); gl.uniform1f(u.uCut, .9); draw();
+  u = pass(P.blur, blurB.fb, blurB.w, blurB.h); bind(0, gl.TEXTURE_2D, blurA.tex[0], u.uT); gl.uniform2f(u.uD, 0, 1); gl.uniform1f(u.uCut, 0); draw();
+  u = pass(P.show, null, cv.width, cv.height); bind(0, gl.TEXTURE_2D, screen.tex[0], u.uT); bind(1, gl.TEXTURE_2D, blurB.tex[0], u.uB); gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform1i(u.uView, S.view); gl.uniform1i(u.uOnly, S.view0 >= 0 ? 1 : 0); draw();
+}
+
+let last = 0, avg = 0, shown = 0, held = null, mode = '', moved = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!vols) { last = now; return; }
+  const dt = clamp(now - last, 0, 250); last = now;
+  if (S.spin && S.view0 < 0) for (const o of objs) if (o.spin && o !== held) o.R = tidy(mul(turn(o.spin, Math.hypot(...o.spin) * Math.min(dt, 50) / 1000 * .7), o.R));
+  for (const o of objs) if (o.rests) o.at[1] = 9.7 + o.scale * [0, 1, 2].reduce((s, c) => s + Math.abs(o.R[c * 3 + 1]) * o.dim[c] / 2, 0);      // tumbled models keep standing on the floor
+  seen.dt.push(dt); watch(now);
+  resize();
+  const cam = camera();
+  const L = lampList();
+  if (shining()) timed('beams', () => runBeams(L, dt)); timed('nets', () => runNets(cam, dt, L)); timed('screen', () => drawScreen(cam, L));
+  if (timer) readTimers();
+  if (now - shown > 500) { shown = now; $('fps').textContent = !avg ? '' : `${Math.round(1000 / avg)} fps` + (spent.nets ? ` · GPU ${(spent.nets + spent.screen + (shining() ? spent.beams : 0)).toFixed(1)} ms` : ''); if (S.look === 'pixels') { $('nn').textContent = (screen.w * screen.h).toLocaleString('en'); if (S.dot) loupe(); } else if (S.pick >= 0) loupe(); }
+}
+
+// ---------- hands ----------
+const fingers = new Map();
+function ray(x, y) {
+  const b = cv.getBoundingClientRect(), c = camera(), p = ((x - b.left) - b.width / 2) / b.height * 2 * TAN, q = (b.height / 2 - (y - b.top)) / b.height * 2 * TAN;
+  return {...c, d: unit(c.f.map((v, k) => v + p * c.r[k] + q * c.u[k])), b};
+}
+function hit(x, y) {
+  const r = ray(x, y); let best = null;
+  objs.forEach((o, i) => {
+    const ro = intoObject(o, r.eye.map((e, k) => e - o.at[k])).map((v, k) => v / o.scale + o.dim[k] / 2), h = V.trace(vols[i], ro, intoObject(o, r.d).map(v => v / o.scale));
+    if (h && h.id !== V.INSIDE && (!best || h.t < best.t)) best = {t: h.t, id: h.id + vols[i].first, obj: o};
+  });
+  return best;
+}
+function onLamp(x, y) {
+  if (!S.on[0]) return false;
+  const r = ray(x, y), v = S.lamp.map((a, k) => a - r.eye[k]), b = dot(v, r.d);
+  return Math.sqrt(Math.max(0, dot(v, v) - b * b)) < Math.max(3, b * TAN * 2 * 20 / r.b.height);
+}
+cv.addEventListener('pointerdown', e => {
+  if (!vols || S.view0 >= 0) return;
+  cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = fingers.size > 1 ? 99 : 0;
+  if (fingers.size > 1) { mode = 'pinch'; held = null; return; }
+  if (onLamp(e.clientX, e.clientY)) { mode = 'lamp'; return; }
+  const h = hit(e.clientX, e.clientY); held = h && h.obj.spin ? h.obj : null; mode = held ? 'turn' : 'orbit';
+});
+cv.addEventListener('pointermove', e => {
+  const was = fingers.get(e.pointerId);
+  if (!was) { if (vols && S.view0 < 0 && e.pointerType === 'mouse') cv.style.cursor = onLamp(e.clientX, e.clientY) ? 'move' : 'grab'; return; }
+  const dx = e.clientX - was[0], dy = e.clientY - was[1]; moved += Math.abs(dx) + Math.abs(dy);
+  if (mode === 'pinch' && fingers.size === 2) {
+    const other = [...fingers].find(([k]) => k !== e.pointerId)[1], a = Math.hypot(was[0] - other[0], was[1] - other[1]), b = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
+    S.dist = clamp(S.dist * a / Math.max(b, 1), 60, 400);
+  }
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (moved < 5) return;
+  if (mode === 'orbit') { S.yaw -= dx * .006; S.pitch = clamp(S.pitch + dy * .005, .04, 1.45); }
+  if (mode === 'turn') { const c = camera(), l = Math.hypot(dx, dy); if (l) held.R = tidy(mul(turn(c.u.map((v, k) => v * dx + c.r[k] * dy), l * .012), held.R)); }
+  if (mode === 'lamp') {
+    const r = ray(e.clientX, e.clientY), t = dot(S.lamp.map((a, k) => a - r.eye[k]), r.f) / dot(r.d, r.f);
+    S.lamp = r.eye.map((a, k) => clamp(a + r.d[k] * t, [16, 13, 18][k], [156, 90, 156][k]));
+  }
+});
+const drop = e => {
+  if (!fingers.delete(e.pointerId)) return;
+  if (e.type === 'pointerup' && moved < 5 && mode !== 'lamp') { const h = hit(e.clientX, e.clientY), b = cv.getBoundingClientRect(); if (S.look === 'pixels') S.dot = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; else S.pick = h ? h.id : -1; loupe(); }
+  if (!fingers.size) { held = null; mode = ''; } else mode = 'pinch';
+};
+cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+cv.addEventListener('wheel', e => { e.preventDefault(); S.dist = clamp(S.dist * Math.exp(e.deltaY * .001), 60, 400); }, {passive: false});
+
+const f2 = v => (Math.abs(v) < .005 ? 0 : v).toFixed(Math.abs(v) >= 100 ? 0 : 2), onScreen = px => [0, 1, 2].map(k => Math.round(255 * (S.view === 3 ? px[k] : Math.pow(1 - Math.exp(-1.25 * px[k]), 1 / 2.2))));
+// Draws one net's 31 weights. at is its place in the world.
+function tell(W, p, o, at, px, title, note) {
+  const L = unit(S.lamp.map((a, k) => a - at[k])), E = unit(camera().eye.map((a, k) => a - at[k])), H = unit(L.map((a, k) => a + E[k])), run = V.runNet(W, p, intoObject(o, L), intoObject(o, H));
+  const wise = W[p + 31] === V.MAT.LEARNED, NN = ['Matte', 'Soft', 'Sharp', wise ? 'Mirror' : 'Back'];
+  $('loupe').innerHTML = `<div class="who"><i style="background:rgb(${onScreen(px)})"></i><div><h2>${title}</h2><span>${V.MAT_NAMES[W[p + 31]]}. The square is its answer right now.</span></div></div>
+  <table><tr><th>Layer 1</th><th>x</th><th>y</th><th>z</th><th>bias</th><th>fires</th></tr>${NN.slice(0, wise ? 3 : 4).map((n, k) => `<tr><th>${n}</th>${[0, 1, 2, 3].map(q => `<td>${f2(W[p + k * 4 + q])}</td>`).join('')}<td><b>${f2(run.act[k])}</b></td></tr>`).join('')}</table>
+  <table><tr><th>Layer 2</th>${NN.map(n => `<th>${n}</th>`).join('')}<th>no lamp</th></tr>${['red', 'green', 'blue'].map((n, k) => `<tr><th>${n}</th>${[0, 1, 2, 3].map(q => `<td>${f2(W[p + 16 + k * 4 + q])}</td>`).join('')}<td>${f2(W[p + 28 + k])}</td></tr>`).join('')}</table>
+  <p class="note">${note} "Fires" is each neuron's answer to the lantern, before shadows. ${wise ? 'Mirror is how much of the room it reflects. Matte reads' : 'Matte and Back read'} the lamp's direction; Soft and Sharp read the direction halfway between the lamp and you.</p>`;
+}
+const blank = t => { $('loupe').innerHTML = `<h2>Net inspector</h2><p class="note">${t}</p>`; };
+function loupe() {
+  $('dot').hidden = !(S.look === 'pixels' && S.dot && S.view0 < 0);
+  if (S.look === 'pixels') return pixelLoupe();
+  if (S.pick < 0) return blank('Tap any voxel to read its 31 weights.');
+  const i = vols.findIndex(v => S.pick < v.first + v.count), o = objs[i], p = S.pick * V.FLOATS, px = new Float32Array(4);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, A.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(S.pick % NW, Math.floor(S.pick / NW), 1, 1, gl.RGBA, gl.FLOAT, px);
+  tell(nets, p, o, toWorld(o, nets.subarray(p + 32, p + 35)), px, `${o.name}, net ${(S.pick - vols[i].first).toLocaleString('en')}`, 'Orbit the camera: the weights stay, only what goes in changes.');
+}
+// Reads what is behind the tapped pixel back from the GPU and writes its net here, as the shader just did.
+function pixelLoupe() {
+  if (!S.dot || !behind) return blank('Tap any pixel to read the 31 weights it just wrote.');
+  $('dot').style.left = S.dot[0] * 100 + '%'; $('dot').style.top = S.dot[1] * 100 + '%';
+  const x = clamp(Math.floor(S.dot[0] * screen.w), 0, screen.w - 1), y = clamp(Math.floor((1 - S.dot[1]) * screen.h), 0, screen.h - 1);
+  const read = (t, k) => { const v = new Float32Array(4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + k); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, v); return v; };
+  let from = behind, at = read(behind, 0), glass = 0; const worn = !objs[objs.length - 1].form && skin;
+  if (pane && worn && worn.panes.length) { const g = read(pane, 0); if (g[1] > .5 && (at[1] < .5 || g[0] < at[0])) { at = g; from = pane; glass = 1; } }
+  if (at[1] < .5) return blank('That pixel shows the sky, so it has no net right now. Move the camera, or tap something else.');
+  const code = Math.round(at[1]) - 1, o = objs[code % 8], [n, c, m] = [1, 2, 3].map(k => read(from, k)), W = new Float32Array(V.FLOATS), face = unit([...n.subarray(0, 3)]), col = [...c.subarray(0, 3)];
+  const b = cv.getBoundingClientRect(), r = ray(b.left + S.dot[0] * b.width, b.top + S.dot[1] * b.height), h = hit(b.left + S.dot[0] * b.width, b.top + S.dot[1] * b.height), e = h ? nets[h.id * V.FLOATS + 35] % 1 * 64 : 32, open = Math.floor(e) / 63, thin = e % 1;
+  const kind = code >> 3, glow = [...m.subarray(0, 3)].map(v => v * (S.set === 'car' && o === objs[objs.length - 1] ? S.beams ? 13 : 0 : 1));
+  if (kind < 5) V.writeNet(W, 0, face, col, kind, open, thin);
+  else if (S.mind === 'rules') { const k = M.ruleFor(c[3], m[3], n[3], m[0] + m[1] + m[2]); V.writeNet(W, 0, face, k === V.MAT.GLOW ? glow : col, k, open, 0); }
+  else M.writeLearned(W, 0, face, M.behave(PixelBehaviours, col, c[3], m[3], n[3], glass), col.map((v, k) => .03 * (.3 + .7 * open) * v * (1 - glass) + glow[k]));
+  tell(W, 0, o, r.eye.map((v, k) => v + r.d[k] * at[0]), read(screen, 0), `${o.name}, pixel ${x}, ${screen.h - 1 - y}`, 'Orbit the camera: this pixel lands on another spot and writes a new net.');
+}
+
+const press = (b, on) => b.setAttribute('aria-pressed', on);
+$('view').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.view = +b.dataset.v; for (const q of $('view').children) press(q, q === b); };
+$('lights').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'beams') { S.beams = 1 - S.beams; return press(b, !!S.beams); } const k = +b.dataset.v; S.on[k] = 1 - S.on[k]; press(b, !!S.on[k]); };
+$('spin').onclick = () => { S.spin = !S.spin; press($('spin'), S.spin); };
+$('bs').oninput = e => { S.bounce = +e.target.value; $('bsv').textContent = Math.round(S.bounce * 100) + '%'; };
+press($('spin'), S.spin);
+
+// ---------- what is on show ----------
+let hush = 0;
+const say = t => { clearTimeout(hush); $('busy').hidden = !t; $('busy').textContent = t || ''; return new Promise(r => setTimeout(r, 30)); };
+const baked = new Map(), shape = s => { if (!baked.has(s)) baked.set(s, V.bake(s)); return baked.get(s); };
+let model = null, car = null;                              // the loaded model's voxels; the toy car's file
+// Puts a list of objects on the GPU: their volumes into one 3D texture, their nets into another.
+function stageSet(list) {
+  const most = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE), atlas = [160, 136, 160]; let slot = 0; total = 0;
+  for (const o of list) {
+    if (o === list[0]) o.off = [0, 0, 0]; else if (o.rests) { o.off = [0, 0, 160]; atlas[0] = Math.max(160, o.dim[0]); atlas[1] = Math.max(136, o.dim[1]); atlas[2] = 160 + o.dim[2]; } else { o.off = [64 * (slot & 1), 72, 64 * (slot >> 1)]; slot++; }
+    o.first = total; total += o.vol.count; o.ball = o.rests ? (Math.hypot(...o.dim) / 2 * o.scale) ** 2 : 310;
+  }
+  if (Math.max(...atlas) > most) throw new Error('This GPU cannot hold a model of this size.');
+  const H = Math.ceil(total / NW); nets = new Float32Array(NW * H * V.FLOATS);
+  list.forEach((o, i) => { nets.set(o.vol.nets, o.first * V.FLOATS); for (let k = 0; k < o.vol.count; k++) nets[(o.first + k) * V.FLOATS + 35] += i; });
+  if (weights) { gl.deleteTexture(weights); gl.deleteTexture(volume); A.free(); B.free(); beamA.free(); beamB.free(); }
+  weights = texture(gl.TEXTURE_2D_ARRAY, gl.NEAREST); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, NW, H, V.LAYERS);
+  const page = new Float32Array(NW * H * 4);
+  for (let l = 0; l < V.LAYERS; l++) { for (let i = 0; i < total; i++) for (let k = 0; k < 4; k++) page[i * 4 + k] = nets[i * V.FLOATS + l * 4 + k]; gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, NW, H, 1, gl.RGBA, gl.FLOAT, page); }
+  volume = texture(gl.TEXTURE_3D, gl.NEAREST); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R32UI, ...atlas);
+  for (const o of list) gl.texSubImage3D(gl.TEXTURE_3D, 0, ...o.off, ...o.dim, gl.RED_INTEGER, gl.UNSIGNED_INT, o.vol.vol.map(c => c >= V.SOLID && (c & V.INSIDE) !== V.INSIDE ? c + o.first : c));
+  A = target(NW, H, 4, gl.NEAREST); B = target(NW, H, 4, gl.NEAREST); beamA = target(NW, H, 1, gl.NEAREST); beamB = target(NW, H, 1, gl.NEAREST);
+  objs = list; vols = list.map(o => ({...o.vol, first: o.first})); S.keep = 0; S.pick = -1; S.dot = null; fit = true; loupe(); $('nn').textContent = total.toLocaleString('en');
+}
+const FORMS = new Map([[V.stage, 'ruin'], [V.courtyard, 'courtyard'], ...V.things.map((s, i) => [s, ['medallion', 'knot', 'cat', 'cage'][i]])]);
+const thing = (s, R, more) => ({name: s.name, form: FORMS.get(s), dim: s.dim, scale: s.scale, at: s.at ? [...s.at] : s.dim.map(d => d / 2), spin: s.spin, R, vol: shape(s), ...more});
+// The pixel look needs one small program per shape, and a loaded model's triangles. Returns what to do once the new scene is in place.
+let skinOf = null;
+async function dress(forms, m) {
+  const G = PixelNets;
+  if (!P.pixels) { await say('Preparing the pixel look'); P.add = program(G.ADD); P.mesh = program(G.MESH_FS, G.MESH_VS); P.forms = {}; P.pixels = program(HEAD + WALK + LAMPS + MIRROR + AIR + G.recipe(PixelBehaviours) + G.SHADE); }
+  for (const f of forms) if (!P.forms[f]) { await say('Preparing the pixel look'); P.forms[f] = program(G.solve(G.SHAPES[f])); }
+  if (!m || skinOf === m.voxels) return () => {};
+  if (!m.mesh) { await say('Loading the toy car\'s triangles'); const r = await fetch('car/ToyCar.glb'); if (!r.ok) throw new Error('The toy car did not load. Check your connection and try again.'); m.mesh = await M.readGlb(await r.arrayBuffer(), n => n === 'Fabric'); }
+  const next = G.upload(gl, m.mesh, m.voxels.scale ? m.voxels : gridOf(m.mesh, m.voxels.dim)); return () => { if (skin) skin.free(); skin = next; skinOf = m.voxels; };
+}
+// The packed car leaves out how its triangles sit in its voxels: one empty cell on each end of the longest side.
+function gridOf({parts}, dim) {
+  const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30]; for (const {pos, idx} of parts) for (const i of idx) for (let q = 0; q < 3; q++) { const v = pos[i * 3 + q]; if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+  const size = hi.map((h, q) => h - lo[q]), scale = (Math.max(...dim) - 2) / Math.max(...size); return {lo, scale, shift: size.map((s, q) => (dim[q] - s * scale) / 2)};
+}
+const RUIN = ['ruin', 'medallion', 'knot', 'cat', 'cage'], YARD = ['courtyard', 'cage'];
+async function showRuin() {
+  for (const s of [V.stage, ...V.things]) if (!baked.has(s)) { await say(`Writing the nets: ${s.name}`); shape(s); }
+  if (S.look === 'pixels') await dress(RUIN);
+  stageSet([V.stage, ...V.things].map((s, i) => thing(s, START[i]))); Object.assign(S, {set: 'ruin', view0: -1, yaw: .72, pitch: .42, dist: 212, aim: [78, 22, 80], lamp: [112, 46, 122]});
+}
+async function showModel(fresh) {
+  for (const s of [V.courtyard, V.things[3]]) if (!baked.has(s)) { await say(`Writing the nets: ${s.name}`); shape(s); }
+  const wear = S.look === 'pixels' ? await dress(YARD, model) : null; await say(`Writing the nets: ${model.name}`);
+  const was = !fresh && objs[objs.length - 1], d = model.voxels.dim, scale = Math.min(84 / Math.hypot(d[0], d[2]), 56 / d[1], .8);
+  stageSet([thing(V.courtyard, I3), thing(V.things[3], START[4], {at: [50, 50, 46]}), {name: model.name, dim: d, scale, at: [86, 20, 86], spin: [0, .35, 0], R: was ? was.R : turn([0, 1, 0], 1.1), rests: true, vol: M.build(model.voxels, model.name, S.mind, VoxelBehaviours)}]); if (wear) wear();
+  if (fresh) { const tall = d[1] * scale, wide = Math.hypot(d[0], d[2]) * scale; Object.assign(S, {yaw: .62, pitch: .36, dist: Math.max(62, Math.max(wide * 1.5, tall * 2.1)), aim: [86, 10 + tall * .45, 86], lamp: [112, 24 + tall * 1.1, 112]}); }
+}
+async function getCar() {
+  if (car) return car;
+  await say('Loading the toy car'); const get = async (u, how) => { const r = await fetch(u); if (!r.ok) throw new Error('The toy car did not load. Check your connection and try again.'); return r[how](); };
+  const [J, bin] = await Promise.all([get('car/toy-car.json', 'json'), get('car/toy-car.bin.gz', 'arrayBuffer')]); return car = {J, voxels: await M.unpack(bin, J)};
+}
+const LOOKS = {
+  voxels: {title: 'One net per voxel', sub: 'Pixel Nets in 3D. Every voxel you can see holds its own tiny neural net. Simple rules write the weights, or Blender teaches them. Move the camera, the lantern or the objects: the weights never change, only what goes into them.', nets: 'nets, all run every frame', note: 'A toy world of little blocks. Each net stays on its own block for good.', tap: 'Tap a voxel to see its net.'},
+  pixels: {title: 'One net per pixel', sub: 'Pixel Nets in 3D. Every pixel of the picture looks up the surface behind it, writes its own tiny neural net for it, and runs it, all in one frame. The voxels are still there, out of sight: they carry the shadows and the bounced light.', nets: 'pixels to write nets for', note: 'The same world with true surfaces, sharp at any distance. Nets are written fresh for every frame.', tap: 'Tap a pixel to see its net.'},
+};
+const NOTES = {
+  taught: () => `Trained on ${car.J.renders} Blender renders of this car. Each voxel learned its own facing, highlight widths and strengths.`,
+  learned: () => 'Blender lit 44 test balls, from rough to mirror-smooth. What they taught about paint, metal and clear coat now works on any model.',
+  rules: () => 'The handwritten rules from the 2D demos: one fixed recipe each for matte, shiny and metal.',
+};
+// On a weak chip, say why the picture is not what it could be, and what may help.
+function aboutChip() {
+  const blurry = S.look === 'pixels' && S.scale * dense() < .9; $('chip').hidden = !S.turned && !blurry; if ($('chip').hidden) return;
+  const c = chip(), why = S.turned ? `Showing Voxels, because this browser is using ${c.name}, which is too slow for a sharp Pixels picture. You can still switch.` : `The picture is less sharp to keep it moving: this browser is using ${c.name}.`;
+  $('chip').textContent = why + (c.shared && /Windows/.test(navigator.userAgent) ? ' If your computer has a faster graphics chip, open Windows Settings, System, Display, Graphics, set your browser to High performance, and restart it.' : '');
+}
+function panel() {
+  const K = LOOKS[S.look], px = S.look === 'pixels'; $('title').textContent = K.title; $('sub').textContent = K.sub; $('nnl').textContent = K.nets; $('looknote').textContent = K.note; aboutChip(); for (const b of $('look').children) press(b, b.dataset.v === S.look);
+  $('beams').hidden = S.set !== 'car'; $('tip').textContent = S.set === 'car' ? 'Turn off the lantern and the moon, and let the car turn: its headlights sweep the walls, and the walls light the room.' : "Turn off the lantern and the moon: the ember's light escapes through the holes of its cage and sweeps the room.";
+  const own = S.set !== 'ruin', isCar = S.set === 'car';
+  for (const b of $('show').querySelectorAll('button')) press(b, b.dataset.v === S.set); for (const b of $('mind').children) { press(b, b.dataset.v === S.mind); if (b.dataset.v === 'taught') b.hidden = !isCar || px; }
+  document.querySelector('label[for=file]').classList.toggle('on', S.set === 'own'); $('split').hidden = S.view0 < 0; $('minds').hidden = !own; $('exam').hidden = !isCar; if (own) $('mindnote').textContent = NOTES[S.mind]();
+  $('about').textContent = !own ? 'Load any .glb, or drop one on the picture. It becomes voxels right here in your browser and is not uploaded.' : isCar ? 'A real 3D model: the Khronos toy car (CC0).' : `${model.name}: ${model.voxels.count.toLocaleString('en')} voxels. The file stays on your device.${model.voxels.lost ? ' Its pictures are in separate files, so those parts use plain colors. Export with the textures packed in to keep them.' : ''}`;
+  const trained = isCar && S.mind === 'taught'; $('steps').textContent = trained ? car.J.steps.toLocaleString('en') : '0'; $('stepsl').textContent = trained ? 'training steps, for the car' : 'training steps';
+  const on = S.view0 >= 0; press($('cmp'), on); $('nextv').hidden = $('marks').hidden = $('truth').hidden = $('tagl').hidden = $('tagr').hidden = !on; $('controls').hidden = on;
+  $('how').textContent = on ? 'A camera and sun the car never trained on. Slide to compare.' : 'Drag to look around, scroll or pinch to zoom. Drag an object to tumble it. Drag the lantern. ' + K.tap;
+  if (on) {
+    $('truth').src = `car/exam-${String(S.view0).padStart(2, '0')}.jpg`; $('truth').style.clipPath = `inset(0 ${100 - $('wipe').value}% 0 0)`; $('split').style.left = `calc(50% + ${($('wipe').value - 50) / 100 * cv.clientHeight}px)`;
+    const E = car.J.live, now = (px ? 'p-' : '') + S.mind, all = {...E, 'p-learned': E.pixels.learned, 'p-rules': E.pixels.rules};
+    $('score').innerHTML = [['p-learned', 'Pixels, learned materials'], ['p-rules', 'Pixels, rules'], ['taught', 'Voxels, trained on this car'], ['learned', 'Voxels, learned materials'], ['rules', 'Voxels, rules']].map(([k, n]) => `<span class="${k === now ? 'on' : ''}">${n}</span><b class="${k === now ? 'on' : ''}">${all[k].toFixed(1)}%</b>`).join('');
+    $('scoren').textContent = `Average difference from Blender on screen, over all ${car.J.exam.length} unseen views. View ${S.view0 + 1} is showing.`;
+  }
+}
+let working = false;
+async function change(fn) {
+  if (working) return; working = true;
+  try { await fn(); if (fit && vols) tune(); panel(); await say(''); } catch (e) { console.warn(e); panel(); say(e.message || 'That did not work.'); if (vols) hush = setTimeout(() => say(''), 9000); } finally { working = false; }
+}
+const toCar = async () => { const c = await getCar(); model = c.model || (c.model = {name: 'Toy car', voxels: c.voxels}); S.mind = S.look === 'pixels' ? 'learned' : 'taught'; S.view0 = -1; await showModel(true); S.set = 'car'; };
+$('show').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== S.set) change(b.dataset.v === 'car' ? toCar : showRuin); };
+$('mind').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== S.mind) change(async () => { const was = S.mind; S.mind = b.dataset.v; try { await showModel(false); if (S.view0 >= 0) pose(); } catch (x) { S.mind = was; throw x; } }); };
+async function loadFile(f) {
+  if (!f) return;
+  await change(async () => {
+    if (/\.gltf$/i.test(f.name)) throw new Error('A .gltf keeps its data in separate files. Export the model as "glTF Binary (.glb)" instead.');
+    await say(`Reading ${f.name}`); const m = await M.readGlb(await f.arrayBuffer()); await say('Turning it into voxels. Big models take a few seconds.');
+    const voxels = M.voxelize(m, 160), before = [model, S.mind, S.view0]; voxels.lost = m.lost; model = {name: f.name.replace(/\.glb$/i, ''), voxels, mesh: m}; S.mind = S.mind === 'taught' ? 'learned' : S.mind; S.view0 = -1;
+    try { await showModel(true); S.set = 'own'; } catch (x) { [model, S.mind, S.view0] = before; throw x; }
+  });
+}
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; loadFile(f); };
+const bench = cv.parentElement;
+addEventListener('dragover', e => { e.preventDefault(); bench.classList.add('over'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) bench.classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); bench.classList.remove('over'); loadFile(e.dataTransfer.files[0]); });
+async function wearLook(to) {
+  if (to === 'pixels') {
+    const own = S.set !== 'ruin', wear = await dress(own ? YARD : RUIN, own ? model : null); wear(); S.look = to;
+    if (S.mind === 'taught') { S.mind = 'learned'; S.back = 'taught'; await showModel(false); if (S.view0 >= 0) pose(); }
+  } else { S.look = to; if (S.back && S.set === 'car' && S.mind === 'learned') { S.mind = S.back; await showModel(false); if (S.view0 >= 0) pose(); } S.back = null; $('nn').textContent = total.toLocaleString('en'); }
+  S.turned = false; fit = true; loupe();                                                       // each look finds its own quality
+}
+$('look').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== S.look) change(() => wearLook(b.dataset.v)); };
+const pose = () => { objs[objs.length - 1].R = I3; S.keep = 0; S.view = 0; for (const q of $('view').children) press(q, q.dataset.v === '0'); };
+$('cmp').onclick = () => { if (S.view0 < 0) { S.view0 = car.J.start; S.bounce0 = S.bounce; S.bounce = 1; pose(); } else { S.view0 = -1; S.bounce = S.bounce0; S.keep = 0; } panel(); };
+$('nextv').onclick = () => { S.view0 = (S.view0 + 1) % car.J.exam.length; S.keep = 0; panel(); };
+$('wipe').oninput = panel;
+
+// ---------- start ----------
+async function start() {
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) return fail('This demo needs WebGL2 with float render targets, and this browser or GPU does not offer them.');
+  timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  cv.addEventListener('webglcontextlost', () => fail('The GPU dropped this page. Reload to start again.'));
+  P = {nets: program(NETS), beams: program(BEAMS), screen: program(SCREEN), blur: program(BLUR), show: program(SHOW)}; gl.bindVertexArray(gl.createVertexArray());
+  const want = location.hash.slice(1).split('-'); await change(want.includes('car') ? toCar : showRuin); if (!vols) await change(showRuin);
+  if (want.includes('pixels') && vols) { if (S.weak) { S.turned = true; panel(); } else await change(() => wearLook('pixels')); }
+  last = performance.now(); requestAnimationFrame(tick);
+}
+start().catch(e => { fail('Could not start: ' + e.message); console.error(e); });
+</script>
+</body>
+</html>

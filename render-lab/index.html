@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Nets Render Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab bench that checks nets against a path tracer
+   IDEA a light table: the toy car lying on it, a lamp you drag around, and the Blender render beside the nets
+   PICTURE the car relit live by its fitted nets, then split against the real render of the same light
+   COLOUR graphite-plum ground (dark in every theme, it is a lighting lab), warm white ink, tomato accent, lilac support
+   TYPE IBM Plex Sans, IBM Plex Mono for figures
+   LAYOUT laptop: car left, numbers and test lights right; phone: title, car, controls, numbers */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c;--sup:#a99be0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px clamp(20px,3vw,40px);align-items:start}
+.head{grid-column:1/-1}
+h1{font-size:clamp(32px,4.4vw,48px)}
+.sub{color:var(--dim);margin:8px 0 0;max-width:68ch}
+.bench{position:relative;aspect-ratio:2/1;width:100%;border-radius:14px;overflow:hidden;background:#0c0a10;border:1px solid var(--line)}
+.bench canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--dim)}
+.wait b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.tag{position:absolute;top:8px;font:500 13px/1 "IBM Plex Mono",monospace;background:rgba(12,10,16,.75);padding:6px 8px;border-radius:6px;pointer-events:none}
+.views,.seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.views button,.seg button{display:inline-flex;align-items:center;font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#2b2434;color:var(--ink);cursor:pointer}
+.views button:hover,.seg button:hover{border-color:var(--sup)}
+.views button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f0c}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.hint{font-size:14px;color:var(--dim);margin:8px 0 0}
+.lbl{display:block;font-size:14px;color:var(--dim);margin:12px 0 0}
+.lbl b{color:var(--ink);font-weight:500}
+input[type=range]{width:100%;height:44px;margin:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+.side{display:grid;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h2{font-size:18px;letter-spacing:0;margin-bottom:10px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px}
+.figs div{background:#2b2434;border-radius:8px;padding:8px 10px}
+.figs b{display:block;font:500 22px/1.2 "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{font-size:13px;color:var(--dim)}
+.figs .win b{color:var(--acc)}
+.pick{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center}
+.pick canvas{width:150px;height:150px;display:block;cursor:pointer;touch-action:none;border-radius:50%}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note b{color:var(--ink);font-weight:500}
+.key{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin-top:8px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.pick{grid-template-columns:minmax(0,1fr)}.pick canvas{margin:0 auto}}
+</style>
+<section class="band"><div class="wrap top">
+  <div class="head">
+    <h1>Render lab: nets taught by a path tracer</h1>
+    <p class="sub">Blender rendered a toy car from straight above under 64 known lights. Every pixel's net was fitted to 48 of those renders, one small solve per pixel, no training. The other 16 lights are the test: the nets never saw them.</p>
+  </div>
+  <div>
+    <div class="bench">
+      <canvas id="cv" tabindex="0" aria-label="The toy car, lit by its fitted nets. Drag to move the lamp; arrow keys work too."></canvas>
+      <canvas id="ov" aria-hidden="true" style="pointer-events:none"></canvas>
+      <span class="tag" id="tl" style="left:8px" hidden>Blender</span><span class="tag" id="tr" style="right:8px" hidden>Nets</span>
+      <div class="wait" id="wait"><div><b>Loading the car's nets…</b><span id="wbytes">starting</span></div></div>
+    </div>
+    <div class="views" id="vw">
+      <button type="button" data-v="relit" aria-pressed="true">Relit by nets</button>
+      <button type="button" data-v="compare" aria-pressed="false">Blender vs nets</button>
+      <button type="button" data-v="error" aria-pressed="false">Error</button>
+      <button type="button" data-v="facing" aria-pressed="false">Facing</button>
+      <button type="button" data-v="color" aria-pressed="false">Color</button>
+      <button type="button" data-v="shine" aria-pressed="false">Shine</button>
+      <button type="button" data-v="height" aria-pressed="false">Height</button>
+    </div>
+    <p class="hint" id="hint">Drag on the car to move the lamp: the middle is straight above, the edge is low from the side.</p>
+    <div id="lampctl">
+      <div class="seg"><button type="button" id="orbit" aria-pressed="false">Sun goes around</button></div>
+      <label class="lbl" for="sky">Sky light: <b id="skyv">1.0×</b></label>
+      <input type="range" id="sky" min="0" max="30" value="10">
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <h2>How close the nets get</h2>
+      <div class="figs">
+        <div><b id="fpx">–</b><span>pixels, each with its own net</span></div>
+        <div class="win"><b id="ffit">–</b><span>off from Blender on unseen lights, on screen</span></div>
+        <div><b id="frule">–</b><span>off when the nets are written by rules instead</span></div>
+      </div>
+      <p class="note" id="fnote"></p>
+    </div>
+    <div class="panel">
+      <h2>Pick one of the 64 lights</h2>
+      <div class="pick">
+        <canvas id="dial" width="300" height="300" tabindex="0" aria-label="The 64 render lights seen from above. Tap one to compare Blender and the nets under it."></canvas>
+        <div>
+          <p class="note" id="linfo">Tap a dot. Tomato dots are the 16 lights the nets never saw.</p>
+          <div class="seg"><button type="button" id="prev">Previous unseen</button><button type="button" id="next">Next unseen</button></div>
+        </div>
+      </div>
+      <div class="key"><span><i style="background:var(--acc)"></i>unseen</span><span><i style="background:var(--sup)"></i>used for fitting</span><span><i style="background:#fff"></i>picked</span></div>
+    </div>
+    <div class="panel">
+      <h2>Take the weights</h2>
+      <p class="note">One .safetensors file, 256 × 512, in the project's format: layer 1, layer 2, no-lamp light, glow, horizons, height and mask. About 23 MB.</p>
+      <div class="seg"><button type="button" id="dl" disabled>Download weights</button></div>
+      <p class="note" id="dinfo"></p>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px 28px;margin-top:16px}
+.how h3{font-size:16px;margin:0 0 4px}
+.how p{margin:0;color:var(--dim);font-size:15px}
+.small{font-size:13px;color:var(--dim);margin:18px 0 0;max-width:80ch}
+.small a{color:var(--ink)}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 style="font-size:24px">From renders to nets, by solving, not training</h2>
+  <div class="how">
+    <div><h3>1 · Render with known lights</h3><p>Blender's Cycles path tracer draws the car from straight above, once per sun direction: 64 directions in five rings, 48 samples per pixel, about 10 seconds each.</p></div>
+    <div><h3>2 · Exact maps</h3><p>Four more renders make every surface glow with one fact instead of light: which way it faces (with the embossed paint), its height, its colour, its roughness.</p></div>
+    <div><h3>3 · Fit, per pixel</h3><p>Layer 1 comes from the facing direction, with the two shine lobes picked from 36 shapes. Layer 2, twelve numbers, is one non-negative least-squares solve against the 48 renders.</p></div>
+    <div><h3>4 · Test on what it never saw</h3><p>The 16 held-back lights are compared with Blender on screen. The same check with nets written by the old rules shows what the renders add.</p></div>
+  </div>
+  <p class="small">What still misses: the glass shows the inside of the car, which changes with the light in ways four neurons can't hold; thin chrome trim flashes at angles between the lights; and shadows under overhangs, because self-shadow comes from a height map. Teaching each pixel its own shadows from the renders was tried and did not help on unseen lights.</p>
+  <p class="small">Toy Car by Guido Odendahl and Eric Chadwick, from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar">Khronos glTF sample assets</a>, CC0.</p>
+  <p class="small">Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a></p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const cv=$('cv'),ov=$('ov'),ox=ov.getContext('2d'),gl=cv.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
+const still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let M=null,W=256,H=512,view='relit',pick=null,refTex=null,refFor=-1,split=.5,sky=1,orbitOn=false,az=-2.3,el=.62,ready=false;
+// half floats: the packed file stores them raw; the page only decodes them for the download
+const f16=h=>{const s=h&0x8000?-1:1,e=(h>>10)&31,m=h&1023;return e===0?s*m*2**-24:e===31?(m?NaN:s*Infinity):s*(1+m/1024)*2**(e-15)};
+
+// the car is stored nose down the page (256 wide, 512 tall); it is shown turned a quarter, nose to the right.
+// The weights stay as they are; only the lamp direction is turned into the car's own frame, as the game does.
+// screen direction (X right, Y down) -> car direction: (-Y, X)
+const toCar=d=>[-d[1],d[0],d[2]];
+const lampDir=()=>{const c=Math.cos(el);return [Math.cos(az)*c,Math.sin(az)*c,Math.sin(el)]};
+
+const VS=`#version 300 es
+out vec2 uv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const FS=`#version 300 es
+precision highp float;precision highp int;
+in vec2 uv;out vec4 o;
+uniform sampler2D TN,TR,TG,TB,TA,TH0,TH1,TGL,TREF;uniform vec2 CS;uniform vec3 LD;uniform float SKY,SPLIT;uniform int VIEW,REF;
+uniform float SM[3];uniform float K1M[3];uniform float K2M[4];
+vec3 tm(vec3 c){return pow(1.-exp(-1.25*max(c,0.)),vec3(1./2.2));}
+float gate(ivec2 p,vec3 L){
+  float pl=length(L.xy);if(pl<1e-4)return 1.;vec4 a0=texelFetch(TH0,p,0),a1=texelFetch(TH1,p,0);
+  float a=atan(L.y,L.x)/.78539816;if(a<0.)a+=8.;int i=int(floor(a))%8,j=(i+1)%8;
+  float h0=i<4?a0[i]:a1[i-4],h1=j<4?a0[j]:a1[j-4];return clamp(.5+(L.z/pl-mix(h0,h1,fract(a)))*3.,0.,1.);
+}
+vec3 nets(ivec2 p,vec4 tn,vec3 L){
+  vec3 n=tn.xyz;int id=int(tn.w+.5);float s=SM[id/12],k1=K1M[(id/4)%3],k2=K2M[id%4];vec3 r=2.*n.z*n-vec3(0.,0.,1.);vec4 x=vec4(L,1.);
+  vec4 a=max(vec4(dot(vec4((1.-s)*n,s),x),dot(vec4(k1*r,1.-k1),x),dot(vec4(k2*r,1.-k2),x),dot(-n,L)),0.);a*=a;a.xyz*=gate(p,L);
+  return vec3(dot(texelFetch(TR,p,0),a),dot(texelFetch(TG,p,0),a),dot(texelFetch(TB,p,0),a));
+}
+vec3 heat(float e){return clamp(vec3(e*3.,e*3.-1.,e*3.-2.),0.,1.)*vec3(1.,.85,.7)+vec3(.05,.04,.07)*(1.-min(e*6.,1.));}
+void main(){
+  vec2 sp=uv*vec2(CS.y,CS.x);ivec2 p=ivec2(int(CS.x-sp.y),int(sp.x));p=clamp(p,ivec2(0),ivec2(CS)-1);
+  vec4 tn=texelFetch(TN,p,0);vec3 bg=vec3(.047,.039,.063);
+  bool cmp=VIEW==1&&REF==1;bool left=cmp&&uv.x<SPLIT;
+  if(tn.w<0.){o=vec4(left?vec3(0.):bg,1.);return;}
+  vec4 ta=texelFetch(TA,p,0);vec3 glow=texelFetch(TGL,p,0).rgb;vec3 c;
+  if(VIEW==0)c=tm(nets(p,tn,LD)+(ta.rgb-glow)*SKY+glow);
+  else if(VIEW==1){c=left?texelFetch(TREF,p,0).rgb:tm(nets(p,tn,LD));}
+  else if(VIEW==2){vec3 d=abs(tm(nets(p,tn,LD))-texelFetch(TREF,p,0).rgb);c=heat((d.r+d.g+d.b)/3.*2.5);}
+  else if(VIEW==3){vec3 n=tn.xyz;c=vec3(n.y,-n.x,n.z)*.5+.5;}
+  else if(VIEW==4){c=pow(clamp(vec3(texelFetch(TR,p,0).x,texelFetch(TG,p,0).x,texelFetch(TB,p,0).x)*1.2,0.,1.),vec3(1./2.2));}
+  else if(VIEW==5){vec3 l=vec3(.3,.55,.15);float v=dot(vec3(texelFetch(TR,p,0).z,texelFetch(TG,p,0).z,texelFetch(TB,p,0).z),l)+.4*dot(vec3(texelFetch(TR,p,0).y,texelFetch(TG,p,0).y,texelFetch(TB,p,0).y),l);c=vec3(sqrt(clamp(v*.5,0.,1.)));}
+  else c=vec3(clamp(ta.w/160.,0.,1.));
+  if(cmp&&abs(uv.x-SPLIT)*CS.y<1.)c=vec3(1.);
+  o=vec4(c,1.);
+}`;
+let P,T={},vao;
+function prog(){
+  const p=gl.createProgram();
+  for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name)}
+  return {p,u};
+}
+function tex(data,fmt,type,iformat){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,iformat,W,H,0,fmt,type,data);return t}
+
+// ---------- load ----------
+let raw=null,count=0,order=null;
+async function load(){
+  if(!gl){$('wait').innerHTML='<div><b>This needs WebGL2.</b>This browser does not offer it.</div>';return}
+  M=await (await fetch('toy-car.json')).json();W=M.width;H=M.height;
+  raw=await bytesFromPng('toy-car.data.png',M.bytes);
+  let fnv=0x811c9dc5;for(let i=0;i<raw.length;i+=97)fnv=Math.imul(fnv^raw[i],0x01000193)>>>0;
+  if(fnv!==M.check)throw new Error('the data picture did not decode exactly in this browser');
+  const part=k=>{const L=M.layout[k];return L.type==='uint8'?raw.subarray(L.offset,L.offset+L.bytes):L.type==='float32'?new Float32Array(raw.buffer,L.offset,L.bytes/4):new Uint16Array(raw.buffer,L.offset,L.bytes/2)};
+  const bits=part('mask'),shape=part('shape'),nrm=part('normal'),l2=part('layer2'),nl=part('no_lamp'),gw=part('glow'),hz=part('horizon'),ht=part('height');
+  const PX=W*H,A=()=>new Uint16Array(PX*4),tn=new Float32Array(PX*4),tr=A(),tg=A(),tb=A(),ta=A(),h0=A(),h1=A(),tgl=A();order=new Int32Array(PX).fill(-1);
+  let k=0;
+  for(let i=0;i<PX;i++){
+    const q=i*4;if(!((bits[i>>3]>>(i&7))&1)){tn[q+3]=-1;continue}
+    order[i]=k;tn[q]=nrm[k*3];tn[q+1]=nrm[k*3+1];tn[q+2]=nrm[k*3+2];tn[q+3]=shape[k];
+    for(let c=0;c<4;c++){tr[q+c]=l2[k*12+c];tg[q+c]=l2[k*12+4+c];tb[q+c]=l2[k*12+8+c];h0[q+c]=hz[k*8+c];h1[q+c]=hz[k*8+4+c]}
+    ta[q]=nl[k*3];ta[q+1]=nl[k*3+1];ta[q+2]=nl[k*3+2];ta[q+3]=ht[k];tgl[q]=gw[k*3];tgl[q+1]=gw[k*3+1];tgl[q+2]=gw[k*3+2];k++;
+  }
+  count=k;
+  P=prog();vao=gl.createVertexArray();
+  const H16=d=>tex(d,gl.RGBA,gl.HALF_FLOAT,gl.RGBA16F);
+  Object.assign(T,{TN:tex(tn,gl.RGBA,gl.FLOAT,gl.RGBA32F),TR:H16(tr),TG:H16(tg),TB:H16(tb),TA:H16(ta),TH0:H16(h0),TH1:H16(h1),TGL:H16(tgl)});
+  T.TREF=tex(new Uint8Array(PX*4),gl.RGBA,gl.UNSIGNED_BYTE,gl.RGBA8);
+  const S=M.scores;$('fpx').textContent=M.pixels.toLocaleString('en-US');$('ffit').textContent=`${(S.fit_unseen.screen*100).toFixed(1)}%`;$('frule').textContent=`${(S.rules_unseen.screen*100).toFixed(1)}%`;
+  $('fnote').innerHTML=`Average gap on screen over the 16 unseen lights. Peak signal-to-noise: <b>${S.fit_unseen.psnr.toFixed(1)} dB</b> fitted, ${S.rules_unseen.psnr.toFixed(1)} dB by rules. On the 48 lights it was fitted to: ${(S.fit_seen.screen*100).toFixed(1)}%.`;
+  $('wait').hidden=true;$('dl').disabled=false;ready=true;sizeAll();draw();dial();
+}
+// the nets travel as the pixels of a lossless PNG, three bytes per pixel; WebGL reads them back untouched
+async function bytesFromPng(url,n){
+  const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+  const total=+r.headers.get('Content-Length')||0,rd=r.body.getReader(),chunks=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;$('wbytes').textContent=`${(got/1e6).toFixed(1)}${total?` of ${(total/1e6).toFixed(1)}`:''} MB`}
+  const bmp=await createImageBitmap(new Blob(chunks,{type:'image/png'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,bmp);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  const px=new Uint8Array(bmp.width*bmp.height*4);gl.readPixels(0,0,bmp.width,bmp.height,gl.RGBA,gl.UNSIGNED_BYTE,px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteTexture(t);bmp.close&&bmp.close();
+  const out=new Uint8Array(n);for(let i=0,j=0;i<n;i+=3,j+=4){out[i]=px[j];if(i+1<n)out[i+1]=px[j+1];if(i+2<n)out[i+2]=px[j+2]}
+  return out;
+}
+// the render for a picked light, as a texture laid out like the car's own pixels
+function loadRef(i){
+  if(refFor===i)return Promise.resolve();
+  return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,T.TREF);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,im);refFor=i;ok()};im.onerror=no;im.src=`renders/light-${String(i).padStart(2,'0')}.jpg`});
+}
+// ---------- draw ----------
+function sizeAll(){const dpr=Math.min(2,window.devicePixelRatio||1),r=cv.getBoundingClientRect();for(const c of [cv,ov]){const w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);if(c.width!==w||c.height!==h){c.width=w;c.height=h}}}
+const VIEWS=['relit','compare','error','facing','color','shine','height'];
+// a render light: world (x right, y up the car image) -> car frame (x, -y) -> screen (-y, -x)
+function lightScreen(i){const d=M.dirs[i];return [-d[1],-d[0],d[2]]}
+// where a light sits on a top-down dial: straight above in the middle, low at the edge (same scale as the lamp)
+const ringOf=e=>clamp(1-(e-.14)/(Math.PI/2-.14),0,1);
+function draw(){
+  if(!ready)return;sizeAll();
+  const v=VIEWS.indexOf(view),usesRef=v===1||v===2;let L;
+  if(usesRef&&pick!=null){const s=lightScreen(pick);L=toCar(s)}else L=toCar(lampDir());
+  gl.viewport(0,0,cv.width,cv.height);gl.useProgram(P.p);gl.bindVertexArray(vao);
+  const names=['TN','TR','TG','TB','TA','TH0','TH1','TGL','TREF'];names.forEach((n,k)=>{gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,T[n]);gl.uniform1i(P.u[n],k)});
+  gl.uniform2f(P.u.CS,W,H);gl.uniform3f(P.u.LD,...L);gl.uniform1f(P.u.SKY,sky);gl.uniform1f(P.u.SPLIT,split);gl.uniform1i(P.u.VIEW,v);gl.uniform1i(P.u.REF,usesRef&&refFor===pick?1:0);
+  gl.uniform1fv(P.u.SM,M.menu.s);gl.uniform1fv(P.u.K1M,M.menu.k1);gl.uniform1fv(P.u.K2M,M.menu.k2);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  // lamp marker
+  ox.clearRect(0,0,ov.width,ov.height);
+  if(v===0){const R=Math.min(ov.width,ov.height)/2*.96,r=ringOf(el),x=ov.width/2+Math.cos(az)*r*R,y=ov.height/2+Math.sin(az)*r*R,s=Math.max(7,ov.height*.025);
+    ox.fillStyle='#ffcf8a';ox.strokeStyle='#fff';ox.lineWidth=2;ox.beginPath();ox.arc(x,y,s,0,7);ox.fill();ox.stroke()}
+  $('tl').hidden=$('tr').hidden=!(v===1&&refFor===pick&&pick!=null);
+}
+// ---------- the lamp ----------
+function setLamp(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+  const dx=x*r.width,dy=y*r.height,dist=Math.hypot(dx,dy)/(r.height/2*.96);az=Math.atan2(dy,dx);el=clamp((1-Math.min(1,dist))*(Math.PI/2-.14)+.14,.14,Math.PI/2);draw()}
+let drag=false;
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  if(view==='compare'){drag=true;const r=cv.getBoundingClientRect();split=clamp((e.clientX-r.left)/r.width,0,1);draw();return}
+  if(view!=='relit')pickView('relit');stopOrbit();drag=true;setLamp(e)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;if(view==='compare'){const r=cv.getBoundingClientRect();split=clamp((e.clientX-r.left)/r.width,0,1);draw()}else setLamp(e)});
+const end=()=>{drag=false};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.06],ArrowDown:[0,-.06]}[e.key];if(!k)return;e.preventDefault();if(view==='compare'){split=clamp(split+k[0]*.5,0,1)}else{az+=k[0];el=clamp(el+k[1],.14,Math.PI/2)}draw()});
+let raf=0,lt=0;
+function orbitStep(t){if(!orbitOn)return;if(lt)az+=(t-lt)/1000*.9;lt=t;draw();raf=requestAnimationFrame(orbitStep)}
+function stopOrbit(){orbitOn=false;$('orbit').setAttribute('aria-pressed','false');cancelAnimationFrame(raf);lt=0}
+$('orbit').addEventListener('click',()=>{if(orbitOn){stopOrbit();return}orbitOn=true;el=.5;$('orbit').setAttribute('aria-pressed','true');if(view!=='relit')pickView('relit');raf=requestAnimationFrame(orbitStep)});
+$('sky').addEventListener('input',e=>{sky=e.target.value/10;$('skyv').textContent=`${sky.toFixed(1)}×`;draw()});
+// ---------- views ----------
+const HINTS={relit:'Drag on the car to move the lamp: the middle is straight above, the edge is low from the side.',compare:'Blender on the left, the nets on the right, under the same light. Drag to move the line.',error:'Where the nets miss Blender under the picked light, on screen: black is a match, red about 10% off, yellow 25%, white 40% or more.',facing:'Which way each pixel faces, as colour: red points right, green down, blue toward you.',color:'The matte colour each net learned, with the light taken out.',shine:'How much shine each net learned: brighter is glossier.',height:'Height from the exact map: white is about 160 pixels up.'};
+async function pickView(v){
+  view=v;for(const b of $('vw').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));$('hint').textContent=HINTS[v];$('lampctl').hidden=v!=='relit';
+  if((v==='compare'||v==='error')){if(pick==null)pick=M?M.test[0]:3;stopOrbit();try{await loadRef(pick)}catch(_){$('hint').textContent='The render for this light did not load.'};info();dial()}
+  draw();
+}
+$('vw').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&ready)pickView(b.dataset.v)});
+// ---------- the light picker ----------
+const dc=$('dial'),dx=dc.getContext('2d');
+function dialPos(i){const s=lightScreen(i),R=dc.width/2-16,h=Math.max(Math.hypot(s[0],s[1]),1e-6),k=R*ringOf(Math.asin(s[2]))/h;return [dc.width/2+s[0]*k,dc.height/2+s[1]*k]}
+function dial(){
+  if(!M)return;const w=dc.width,c=w/2;dx.clearRect(0,0,w,w);dx.fillStyle='#1b1721';dx.beginPath();dx.arc(c,c,c-1,0,7);dx.fill();
+  dx.strokeStyle='#3a3245';dx.lineWidth=2;for(const f of [.33,.66,1]){dx.beginPath();dx.arc(c,c,(c-10)*f,0,7);dx.stroke()}
+  dx.fillStyle='#5c516b';dx.font='500 22px "IBM Plex Sans",sans-serif';dx.textAlign='center';dx.fillText('nose →',c,w-30);
+  const test=new Set(M.test);
+  for(let i=0;i<M.dirs.length;i++){const [x,y]=dialPos(i);dx.fillStyle=i===pick?'#fff':test.has(i)?'#ff5a3c':'#a99be0';dx.beginPath();dx.arc(x,y,i===pick?11:7,0,7);dx.fill()}
+}
+function info(){
+  if(pick==null)return;const unseen=M.test.includes(pick),deg=Math.asin(M.dirs[pick][2])*180/Math.PI;
+  $('linfo').innerHTML=`Light ${pick+1}, ${Math.round(deg)}° up, <b>${unseen?'never seen by the nets':'used for fitting'}</b>. Off from Blender on screen: <b>${(M.per_light[pick]*100).toFixed(1)}%</b> fitted, ${(M.rules_per_light[pick]*100).toFixed(1)}% by rules.`;
+}
+async function choose(i){pick=i;info();dial();try{await loadRef(i)}catch(_){}if(view!=='compare'&&view!=='error')await pickView('compare');else draw()}
+dc.addEventListener('pointerdown',e=>{if(!M)return;const r=dc.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*dc.width,y=(e.clientY-r.top)/r.height*dc.height;let b=0,bd=1e9;for(let i=0;i<M.dirs.length;i++){const [px,py]=dialPos(i),d=Math.hypot(px-x,py-y);if(d<bd){bd=d;b=i}}if(bd<40)choose(b)});
+const step=k=>{if(!M)return;const t=M.test;let j=t.indexOf(pick);j=j<0?0:(j+k+t.length)%t.length;choose(t[j])};
+$('prev').addEventListener('click',()=>step(-1));$('next').addEventListener('click',()=>step(1));
+// ---------- download: rebuild the full .safetensors from the packed nets ----------
+let downloads=null;
+(async()=>{try{downloads=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(_){downloads=null}})();
+function safetensors(){
+  const PX=W*H,part=k=>{const L=M.layout[k];return L.type==='uint8'?raw.subarray(L.offset,L.offset+L.bytes):L.type==='float32'?new Float32Array(raw.buffer,L.offset,L.bytes/4):new Uint16Array(raw.buffer,L.offset,L.bytes/2)};
+  const shape=part('shape'),nrm=part('normal'),l2=part('layer2'),nl=part('no_lamp'),gw=part('glow'),hz=part('horizon'),ht=part('height');
+  const T={layer1:[H,W,4,4],layer2:[H,W,3,4],no_lamp:[H,W,3],glow:[H,W,3],horizon:[H,W,8],height:[H,W]},A={};for(const k in T)A[k]=new Float32Array(T[k].reduce((a,b)=>a*b));
+  const mask=new Uint8Array(PX);
+  for(let i=0;i<PX;i++){const k=order[i];if(k<0)continue;mask[i]=1;
+    const n=[nrm[k*3],nrm[k*3+1],nrm[k*3+2]],id=shape[k],s=M.menu.s[Math.floor(id/12)],k1=M.menu.k1[Math.floor(id/4)%3],k2=M.menu.k2[id%4],r=[2*n[2]*n[0],2*n[2]*n[1],2*n[2]*n[2]-1];
+    A.layer1.set([(1-s)*n[0],(1-s)*n[1],(1-s)*n[2],s,k1*r[0],k1*r[1],k1*r[2],1-k1,k2*r[0],k2*r[1],k2*r[2],1-k2,-n[0],-n[1],-n[2],0],i*16);
+    for(let c=0;c<12;c++)A.layer2[i*12+c]=f16(l2[k*12+c]);for(let c=0;c<3;c++){A.no_lamp[i*3+c]=f16(nl[k*3+c]);A.glow[i*3+c]=f16(gw[k*3+c])}
+    for(let c=0;c<8;c++)A.horizon[i*8+c]=f16(hz[k*8+c]);A.height[i]=f16(ht[k])}
+  const hdr={__metadata__:{object:'Toy car (Khronos glTF sample, CC0), fitted to Blender Cycles renders',width:String(W),height:String(H),activation:'relu then square',inputs:'lamp direction x, y, z (x right, y down, z toward viewer), then 1',gate:'clamp(0.5 + (dz/flat - horizon) * 3, 0, 1) on neurons 0-2',lamp:'a sun of strength 1 here is a Blender sun of strength pi',no_lamp:'0.1 x render under an even white sky, plus glow',tone:'1 - exp(-1.25 v), then ^(1/2.2)'}};
+  let off=0;const blobs=[];for(const k in T){const b=A[k].byteLength;hdr[k]={dtype:'F32',shape:T[k],data_offsets:[off,off+b]};off+=b;blobs.push(A[k])}
+  hdr.mask={dtype:'U8',shape:[H,W],data_offsets:[off,off+PX]};blobs.push(mask);
+  let hj=JSON.stringify(hdr);hj+=' '.repeat((8-hj.length%8)%8);const len=new DataView(new ArrayBuffer(8));len.setUint32(0,hj.length,true);
+  return new Blob([len.buffer,hj,...blobs],{type:'application/octet-stream'});
+}
+$('dl').addEventListener('click',async()=>{
+  $('dinfo').textContent='Building the file…';await new Promise(r=>setTimeout(r,30));const blob=safetensors(),fn='toy-car.safetensors';
+  try{if(downloads){const r=await downloads.save({filename:fn,data:blob});$('dinfo').textContent=r&&r.status==='saved'?`Saved ${fn}.`:`Sent ${fn}.`}
+  else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('dinfo').textContent=`Saved ${fn}, ${(blob.size/1e6).toFixed(1)} MB.`}}
+  catch(_){$('dinfo').textContent='The download was refused here.'}
+});
+new ResizeObserver(()=>draw()).observe(cv);
+load().catch(err=>{$('wait').innerHTML=`<div><b>The car's nets did not load.</b>${String(err.message||err).slice(0,140)}</div>`});
+}
+</script>
+</body>
+</html>

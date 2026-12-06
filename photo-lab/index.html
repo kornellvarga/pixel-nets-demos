@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Nets Photo Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab bench that turns photos into nets
+   IDEA a darkroom contact sheet: the photos in a strip, each with its light, and the relit result large
+   PICTURE the object relit live by its photo-written nets, with a draggable lamp
+   COLOUR graphite-plum ground (dark in every theme, it is a lighting lab), warm white ink, tomato accent, lilac support
+   TYPE IBM Plex Sans, IBM Plex Mono for figures
+   LAYOUT laptop: result left, steps right; phone: title, result, steps */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c;--sup:#a99be0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px clamp(20px,3vw,40px);align-items:start}
+.head{grid-column:1/-1}
+h1{font-size:clamp(32px,4.4vw,48px)}
+.sub{color:var(--dim);margin:8px 0 0;max-width:64ch}
+.stage{position:sticky;top:16px}
+.bench{position:relative;aspect-ratio:1;width:100%;border-radius:14px;overflow:hidden;background:#0c0a10;border:1px solid var(--line)}
+.bench canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--dim)}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.views{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.hint{font-size:14px;color:var(--dim);margin:8px 0 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.side{display:grid;gap:14px}
+.step{display:flex;gap:10px;align-items:baseline;margin:0 0 10px}
+.step i{font-style:normal;font:500 13px/1 "IBM Plex Mono",monospace;color:#1a0f0c;background:var(--sup);border-radius:50%;width:22px;height:22px;display:inline-grid;place-content:center;flex:none}
+.step h2{font-size:18px;letter-spacing:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.seg label,.views button{display:inline-flex;align-items:center;font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#2b2434;color:var(--ink);cursor:pointer}
+.seg label{border-style:dashed;border-color:var(--sup)}
+.seg button:hover,.seg label:hover,.views button:hover{border-color:var(--sup)}
+.seg button[aria-pressed=true],.views button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f0c}
+.go{background:var(--acc)!important;border-color:var(--acc)!important;color:#1a0f0c!important}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,.vh:focus-visible+label{outline:2px solid var(--sup);outline-offset:2px}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note:empty{display:none}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-top:10px}
+.card{background:#1b1721;border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:4px;cursor:pointer}
+.card[aria-current=true]{border-color:var(--acc)}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}
+.card canvas{width:100%;aspect-ratio:1;display:block;touch-action:none;cursor:grab}
+.card span{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:4px}
+.card span b{color:var(--ink);font-weight:500}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:10px}
+.figs div{background:#2b2434;border-radius:8px;padding:8px 10px}
+.figs b{display:block;font:500 22px/1.2 "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--dim)}
+input[type=range]{width:100%;height:44px;margin:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+.lbl{display:block;font-size:14px;color:var(--dim);margin:12px 0 0}
+.lbl b{color:var(--ink);font-weight:500}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.stage{position:static}}
+</style>
+<section class="band"><div class="wrap top">
+  <div class="head">
+    <h1>Photo lab: nets from photos</h1>
+    <p class="sub">Give it 3 to 20 photos of one object. The camera stays still; only the light moves. Each pixel's net is written straight from the photos, by formula. No training.</p>
+  </div>
+  <div class="stage">
+    <div class="bench">
+      <canvas id="cv" aria-label="Result view"></canvas>
+      <div class="empty" id="empty"><b>No photos yet</b>Load your photos, or try the sample set on the right.</div>
+    </div>
+    <div class="views" id="vw">
+      <button type="button" data-v="relit" aria-pressed="true">Relit by nets</button>
+      <button type="button" data-v="compare" aria-pressed="false">Photo vs nets</button>
+      <button type="button" data-v="normal" aria-pressed="false">Facing</button>
+      <button type="button" data-v="color" aria-pressed="false">Color</button>
+      <button type="button" data-v="shine" aria-pressed="false">Shine</button>
+      <button type="button" data-v="height" aria-pressed="false">Height</button>
+    </div>
+    <p class="hint" id="vhint">Drag on the picture to move the lamp.</p>
+    <label class="lbl" for="lz" id="lzl">Lamp height: <b id="lzv">160</b></label>
+    <input type="range" id="lz" min="20" max="500" value="160">
+  </div>
+  <div class="side">
+    <div class="panel">
+      <div class="step"><i>1</i><h2>Photos</h2></div>
+      <div class="seg">
+        <input type="file" id="file" accept="image/*" multiple class="vh"><label for="file">Load photos</label>
+        <button type="button" id="real">Try real photos</button>
+        <button type="button" id="sample">Use sample photos</button>
+        <button type="button" id="res" aria-pressed="false">Sharper (512)</button>
+      </div>
+      <p class="note" id="pinfo">Tips: phone on a stand, dark room, a flashlight from a different side each time. A small shiny ball next to the object tells the lab where the light was.</p>
+      <div class="strip" id="strip"></div>
+    </div>
+    <div class="panel">
+      <div class="step"><i>2</i><h2>Where the light was</h2></div>
+      <p class="note">Each card's dial shows the light seen from above: center is straight on, edge is from the side. Drag a dot to fix it.</p>
+      <div class="seg" style="margin-top:10px">
+        <button type="button" id="markball" disabled>Mark the mirror ball</button>
+        <button type="button" id="around" disabled>Lights went around in order</button>
+      </div>
+      <p class="note" id="binfo"></p>
+    </div>
+    <div class="panel">
+      <div class="step"><i>3</i><h2>Write the nets</h2></div>
+      <label class="lbl" for="thr">Background cut: <b id="thrv">5%</b></label>
+      <input type="range" id="thr" min="0" max="30" value="5">
+      <div class="seg"><button type="button" id="write" class="go" disabled>Write the nets</button><button type="button" id="dl" hidden>Download weights (.zip)</button></div>
+      <p class="note" id="winfo"></p>
+      <div class="figs" id="figs" hidden>
+        <div><b id="fpx">0</b><span>pixels, each a net</span></div>
+        <div><b id="ffit">–</b><span>off from its own photos</span></div>
+        <div><b id="floo">–</b><span>off from hidden photos</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.how{background:#1d1824;border-top:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+.how h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:14px}
+.how ol,.how ul{margin:0;padding-left:1.2em;display:grid;gap:8px}
+.how li b{font-weight:600}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th,table.t td{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.t td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.small{font-size:13px;color:var(--dim);margin:12px 0 0}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band how"><div class="wrap cols">
+  <div>
+    <h2>From photos to nets, by formula</h2>
+    <ol>
+      <li><b>Light per photo.</b> A mirror ball's bright spot points back at the lamp, so one tap on the ball gives every photo's light. Without a ball, the lab guesses from where each photo is brightest, and you fix it on the dial.</li>
+      <li><b>Facing direction and color.</b> Each pixel got a different brightness in each photo. One small 3 × 3 solve per pixel finds the facing direction that explains them. It drops photos where the pixel was in shadow or shining.</li>
+      <li><b>Shine.</b> How much brighter than matte the pixel got near its mirror angle, divided by how strongly the shine neuron fires there. That ratio is the shine weight.</li>
+      <li><b>Height.</b> Facing directions are slopes. Adding the slopes up, done in one go with a Fourier transform, gives the height, which then gives self-shadow horizons and dents.</li>
+      <li><b>Weights.</b> The same 39-weight layout as every Pixel Nets object, so the download drops into the scene and the C# reader.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Tested on photos with a known answer</h2>
+    <table class="t">
+      <tbody>
+        <tr><th scope="row">Light from the mirror ball, worst of 8 photos</th><td>3.6°</td></tr>
+        <tr><th scope="row">Facing direction, average error</th><td>0.9°</td></tr>
+        <tr><th scope="row">Height, correlation with the true shape</th><td>99.96%</td></tr>
+        <tr><th scope="row">Shine on stone vs on the glossy gem</th><td>2% of it</td></tr>
+        <tr><th scope="row">Nets vs their own photos</th><td>1.9% off</td></tr>
+        <tr><th scope="row">Nets vs hidden photos (leave one out)</th><td>2.3% off</td></tr>
+        <tr><th scope="row">Same, only 5 photos and twice the noise</th><td>3.4% off</td></tr>
+      </tbody>
+    </table>
+    <p class="small">The sample photos are rendered by code from an object whose shape, colors, shine and lights are known, so every number above can be checked. The test lives in tests/photo-lab.test.mjs. Real photos add things the formulas ignore, like lens blur and lamps that aren't far away, so expect them to come out a bit rougher.</p>
+    <p class="small">The real photos are the ceramic cat and chrome ball from the photometric stereo set of the <a href="https://courses.cs.washington.edu/courses/cse455/10wi/projects/project4/">University of Washington's CSE 455 course</a>. On them, the lights read from the ball match the set's own calibration within 0.6° on average, and the nets predict a photo they never saw within about 3%.</p>
+  </div>
+  <p class="small">Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a></p>
+</div></section>
+
+<script src="core.js"></script>
+<script>
+{
+const PN=window.PhotoNets,$=id=>document.getElementById(id),clamp=(v,a,b)=>v<a?a:v>b?b:v,pause=()=>new Promise(r=>setTimeout(r,0));
+let N=256,photos=[],ball=null,obj=null,view='relit',sel=0,busy=false,marking=false,split=.5,thr=.05;
+const lamp={x:.32,y:.28,z:160};
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+// ---------- photos in ----------
+function toSquare(src,sw,sh){
+  const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,N,N);const sc=N/Math.max(sw,sh),w=sw*sc,h=sh*sc;
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,(N-w)/2,(N-h)/2,w,h);
+  return {img:x.getImageData(0,0,N,N).data,url:c.toDataURL('image/jpeg',.7)};
+}
+const readImg=fl=>window.createImageBitmap?createImageBitmap(fl):new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(fl)});
+let lastFiles=null;
+async function loadFiles(files){
+  if(busy||!files.length)return;lastFiles=files;busy=true;$('pinfo').textContent=`Reading ${files.length} photos…`;
+  try{
+    const out=[];for(const f of files){const im=await readImg(f);const s=toSquare(im,im.width,im.height);out.push({name:f.name,img:s.img,url:s.url,L:[0,0,1],src:'guess'})}
+    photos=out;ball=null;obj=null;sel=0;guessAll();
+    $('pinfo').textContent=photos.length<3?'Load at least 3 photos of the same object, taken from the same spot.':`${photos.length} photos at ${N} × ${N}. Check each light on its dial, or mark the mirror ball.`;
+    if(files.realBall){const b=files.realBall;ball={cx:b.x*N,cy:b.y*N,r:b.r*N};fromBall();$('pinfo').textContent=`12 real photos of a ceramic cat at ${N} × ${N}, each next to a chrome ball shot under the same lamp. The background cut is set to 2% so the dark nose stays in.`}
+  }catch(_){$('pinfo').textContent='Could not read one of the photos. Try JPEG or PNG.'}
+  busy=false;refresh();
+}
+function guessAll(){const m=PN.autoMask(photos.map(p=>p.img),N,N,ball,thr);photos.forEach(p=>{if(p.src!=='you'){p.L=PN.guessLight(p.img,N,N,m);p.src='guess'}})}
+function useSample(){
+  if(busy)return;
+  const D=PN.renderSynthetic({size:N,count:8});lastFiles=null;
+  photos=D.images.map((img,k)=>{const c=document.createElement('canvas');c.width=c.height=N;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img),N,N),0,0);return {name:`Sample ${k+1}`,img,url:c.toDataURL('image/jpeg',.7),L:[0,0,1],src:'guess'}});
+  ball={...D.ball};fromBall();obj=null;sel=0;
+  $('pinfo').textContent='8 sample photos, rendered by code from a known object, with a mirror ball in the corner.';
+  refresh();
+}
+// ---------- real photos: a ceramic cat, each shot next to a chrome ball lit by the same lamp ----------
+// This page's own copies are used when they are there; otherwise each photo is put together from the original
+// course set on GitHub (the cat photo, and the chrome-ball photo taken under the same light, shrunk beside it).
+const REAL={n:12,ball:{x:.8483,y:.7965,r:.1369},local:k=>`real/cat-${String(k).padStart(2,'0')}.jpg`,src:'https://raw.githubusercontent.com/NickBuryak/PhotometricStereo/master/images/'};
+const blobOf=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u);return r.blob()};
+async function realBlobs(){
+  try{const first=await blobOf(REAL.local(1));return [first,...await Promise.all(Array.from({length:REAL.n-1},(_,k)=>blobOf(REAL.local(k+2))))]}
+  catch(_){
+    const out=[];
+    for(let k=0;k<REAL.n;k++){
+      $('pinfo').textContent=`Fetching the cat photos… ${k+1} of ${REAL.n}`;
+      const [cat,bl]=await Promise.all([`cat/cat.${k}.png`,`chrome/chrome.${k}.png`].map(f=>blobOf(REAL.src+f).then(b=>createImageBitmap(b))));
+      const c=document.createElement('canvas');c.width=344;c.height=312;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,344,312);
+      x.imageSmoothingQuality='high';x.drawImage(cat,166,8,240,312,0,0,240,312);x.drawImage(bl,133,27,242,242,244,210,96,96);
+      out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.92)));
+    }
+    return out;
+  }
+}
+async function useReal(){
+  if(busy)return;busy=true;$('pinfo').textContent='Fetching 12 photos of a ceramic cat…';
+  let blobs;try{blobs=await realBlobs()}catch(_){busy=false;$('pinfo').textContent='Could not fetch the cat photos. Check the connection and try again.';return}
+  busy=false;
+  const files=blobs.map((b,k)=>new File([b],`cat-${k+1}.jpg`,{type:'image/jpeg'}));files.realBall=REAL.ball;
+  thr=.02;$('thr').value=2;$('thrv').textContent='2%';
+  if(N!==512){N=512;$('res').setAttribute('aria-pressed','true')}
+  lamp.x=.26;lamp.y=.2;lamp.z=320;$('lz').value=320;$('lzv').textContent='320';
+  await loadFiles(files);
+  if(photos.length===REAL.n&&ball){$('write').click();cv.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+}
+function fromBall(){photos.forEach(p=>{p.L=PN.lightFromBall(p.img,N,N,ball);p.src='ball'});$('binfo').textContent='Lights read from the mirror ball\'s bright spot in each photo.'}
+
+// ---------- the strip, with a light dial per photo ----------
+function refresh(){
+  $('empty').hidden=photos.length>0;
+  $('markball').disabled=!photos.length;$('around').disabled=photos.length<3;$('write').disabled=photos.length<3||busy;
+  $('strip').innerHTML=photos.map((p,k)=>`<div class="card" data-k="${k}" aria-current="${k===sel}"><img src="${p.url}" alt="Photo ${k+1}"><canvas class="dial" width="112" height="112" aria-label="Light for photo ${k+1}"></canvas><span><b>${k+1}</b>${p.src==='ball'?'from ball':p.src==='you'?'set by you':'guess'}</span></div>`).join('');
+  [...document.querySelectorAll('.dial')].forEach((c,k)=>drawDial(c,photos[k].L));
+  draw();
+}
+function drawDial(c,L){
+  const x=c.getContext('2d'),r=50;x.clearRect(0,0,112,112);
+  x.fillStyle='#120f16';x.beginPath();x.arc(56,56,r,0,7);x.fill();x.strokeStyle='#3a3245';x.lineWidth=1.5;x.stroke();
+  x.beginPath();x.arc(56,56,r*.5,0,7);x.stroke();x.beginPath();x.moveTo(6,56);x.lineTo(106,56);x.moveTo(56,6);x.lineTo(56,106);x.stroke();
+  const px=56+L[0]*r,py=56+L[1]*r;x.strokeStyle='rgba(255,200,120,.5)';x.beginPath();x.moveTo(56,56);x.lineTo(px,py);x.stroke();
+  x.fillStyle='#ffc978';x.beginPath();x.arc(px,py,7,0,7);x.fill();
+}
+let dialDrag=null;
+$('strip').addEventListener('pointerdown',e=>{
+  const card=e.target.closest('.card');if(!card)return;const k=+card.dataset.k;
+  if(e.target.classList.contains('dial')){e.preventDefault();dialDrag={k,c:e.target};try{e.target.setPointerCapture(e.pointerId)}catch(_){}setDial(e)}
+  else{sel=k;for(const c of document.querySelectorAll('.card'))c.setAttribute('aria-current',String(+c.dataset.k===sel));draw()}
+});
+function setDial(e){const r=dialDrag.c.getBoundingClientRect();let x=((e.clientX-r.left)/r.width*112-56)/50,y=((e.clientY-r.top)/r.height*112-56)/50;const l=Math.hypot(x,y);if(l>.97){x*=.97/l;y*=.97/l}const p=photos[dialDrag.k];p.L=[x,y,Math.sqrt(Math.max(0,1-x*x-y*y))];p.src='you';drawDial(dialDrag.c,p.L)}
+$('strip').addEventListener('pointermove',e=>{if(dialDrag)setDial(e)});
+const dialEnd=()=>{if(dialDrag){dialDrag=null;refresh()}};
+$('strip').addEventListener('pointerup',dialEnd);$('strip').addEventListener('pointercancel',dialEnd);
+
+// ---------- views ----------
+function srgb8(v){return Math.round(PN.srgb(v)*255)}
+function draw(){
+  if(!photos.length){ctx.clearRect(0,0,cv.width,cv.height);return}
+  const img=new ImageData(N,N),d=img.data,W=new Float32Array(PN.NW);
+  cv.width=cv.height=N;
+  if(marking||!obj||view==='compare'&&!obj){d.set(photos[sel].img);ctx.putImageData(img,0,0);overlay();return}
+  if(view==='relit'){
+    const L=[{pos:[lamp.x*N,lamp.y*N,lamp.z*N/256],color:[1,.92,.82],strength:.6,range:N*1.4}];
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,q=i*4;d[q+3]=255;if(!obj.mask[i]){d[q]=12;d[q+1]=10;d[q+2]=16;continue}const c=PN.shade(obj,x,y,L,true,W);for(let k=0;k<3;k++)d[q+k]=Math.round(255*Math.pow(1-Math.exp(-1.25*Math.max(0,c[k])),1/2.2))}
+  }else if(view==='compare'){
+    const p=photos[sel],pr=PN.predict(obj,p.L),sx=Math.round(split*N);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const q=(y*N+x)*4,src=x<sx?p.img:pr;d[q]=src[q];d[q+1]=src[q+1];d[q+2]=src[q+2];d[q+3]=255;if(!obj.mask[y*N+x]&&x>=sx){d[q]=12;d[q+1]=10;d[q+2]=16}}
+  }else{
+    let zmax=0;if(view==='height')for(let i=0;i<N*N;i++)if(obj.mask[i]&&obj.z[i]>zmax)zmax=obj.z[i];
+    for(let i=0;i<N*N;i++){const q=i*4;d[q+3]=255;if(!obj.mask[i]){d[q]=12;d[q+1]=10;d[q+2]=16;continue}
+      if(view==='normal'){for(let k=0;k<3;k++)d[q+k]=Math.round((obj.n[i*3+k]*.5+.5)*255)}
+      else if(view==='color'){for(let k=0;k<3;k++)d[q+k]=srgb8(obj.rho[i*3+k]*obj.scale)}
+      else if(view==='shine'){const v=srgb8(Math.min(1,obj.ks[i]*obj.scale*1.5));d[q]=v;d[q+1]=v;d[q+2]=v}
+      else{const v=Math.round(255*Math.pow(obj.z[i]/Math.max(1e-6,zmax),.7)*(.6+.4*obj.n[i*3+2]));d[q]=v;d[q+1]=Math.round(v*.92);d[q+2]=Math.round(v*.85)}}
+  }
+  ctx.putImageData(img,0,0);overlay();
+}
+function overlay(){
+  ctx.lineWidth=Math.max(1,N/200);
+  if(ball){ctx.strokeStyle='#a99be0';ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(ball.cx,ball.cy,ball.r,0,7);ctx.stroke();ctx.setLineDash([])}
+  if(obj&&view==='relit'&&!marking){const x=lamp.x*N,y=lamp.y*N;ctx.fillStyle='#ffc978';ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(x,y,N/40,0,7);ctx.fill();ctx.stroke()}
+  if(obj&&view==='compare'&&!marking){const x=split*N;ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,N);ctx.stroke();ctx.fillStyle='rgba(18,15,22,.75)';ctx.fillRect(4,4,N*.42,N*.07);ctx.fillRect(N*.56,4,N*.42,N*.07);ctx.fillStyle='#f2ece4';ctx.font=`${Math.round(N*.04)}px "IBM Plex Sans",sans-serif`;ctx.textBaseline='middle';ctx.fillText(`Photo ${sel+1}`,10,4+N*.035);ctx.fillText('Nets',N*.56+6,4+N*.035)}
+}
+const hints={relit:'Drag on the picture to move the lamp.',compare:'Pick a photo in the strip. Drag to move the split: photo on the left, nets on the right, same light.',normal:'Facing direction per pixel, as color: red points right, green down, blue toward you.',color:'Color with the lighting taken out.',shine:'Shine weight per pixel: brighter means glossier.',height:'Height added up from the facing directions.'};
+$('vw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of $('vw').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));view=b.dataset.v;$('vhint').textContent=hints[view];$('lz').hidden=$('lzl').hidden=view!=='relit';draw()});
+let drag=null;
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  if(marking){drag={ball:true,x0:x*N,y0:y*N};ball={cx:x*N,cy:y*N,r:2};draw();return}
+  drag={};move(x,y)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  if(drag.ball){ball.r=Math.max(3,Math.hypot(x*N-drag.x0,y*N-drag.y0));draw();return}move(x,y)});
+const cvEnd=()=>{if(drag&&drag.ball){marking=false;$('markball').setAttribute('aria-pressed','false');if(ball.r>4){fromBall();obj=null}else{ball=null;$('binfo').textContent='That was too small. Drag from the center to the edge.'}refresh()}drag=null};
+cv.addEventListener('pointerup',cvEnd);cv.addEventListener('pointercancel',cvEnd);
+function move(x,y){if(!obj)return;if(view==='relit'){lamp.x=clamp(x,0,1);lamp.y=clamp(y,0,1);draw()}else if(view==='compare'){split=clamp(x,0,1);draw()}}
+$('lz').addEventListener('input',e=>{lamp.z=+e.target.value;$('lzv').textContent=e.target.value;if(view==='relit')draw()});
+
+// ---------- steps ----------
+$('file').addEventListener('change',e=>{const f=[...(e.target.files||[])];e.target.value='';loadFiles(f)});
+$('sample').addEventListener('click',useSample);
+$('real').addEventListener('click',useReal);
+$('res').addEventListener('click',()=>{if(busy)return;N=N===256?512:256;$('res').setAttribute('aria-pressed',String(N===512));if(lastFiles)loadFiles(lastFiles);else if(photos.length)useSample()});
+$('markball').addEventListener('click',()=>{marking=!marking;$('markball').setAttribute('aria-pressed',String(marking));$('binfo').textContent=marking?`On photo ${sel+1}, drag from the ball's center to its edge.`:'';draw()});
+$('around').addEventListener('click',()=>{photos.forEach((p,k)=>{const a=2*Math.PI*k/photos.length;p.L=[Math.cos(a)*.7071,Math.sin(a)*.7071,.7071];p.src='you'});$('binfo').textContent='Lights set evenly around, starting from the right, going clockwise, 45° up. Fix any on its dial.';refresh()});
+$('thr').addEventListener('input',e=>{thr=+e.target.value/100;$('thrv').textContent=`${e.target.value}%`});
+$('write').addEventListener('click',async()=>{
+  if(busy||photos.length<3)return;busy=true;refresh();$('figs').hidden=true;
+  $('winfo').textContent='Writing the nets…';await pause();
+  const imgs=photos.map(p=>p.img),L=photos.map(p=>p.L),mask=PN.autoMask(imgs,N,N,ball,thr);
+  let c=0;for(let i=0;i<N*N;i++)c+=mask[i];
+  if(c<50){$('winfo').textContent='Almost nothing is left after the background cut. Lower it.';busy=false;refresh();return}
+  const t0=performance.now();obj=PN.build(imgs,N,N,L,mask);const ms=performance.now()-t0;
+  const fit=imgs.map((img,k)=>PN.photoError(obj,img,L[k]));
+  $('fpx').textContent=c.toLocaleString('en-US');$('ffit').textContent=`${(100*fit.reduce((a,b)=>a+b)/fit.length).toFixed(1)}%`;$('floo').textContent='…';$('figs').hidden=false;
+  $('winfo').textContent=`Written in ${(ms/1000).toFixed(1)} s. Now checking: hiding each photo in turn and predicting it.`;$('dl').hidden=false;
+  view='relit';for(const x of $('vw').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x.dataset.v==='relit'));draw();
+  await pause();
+  const loo=[];for(let j=0;j<imgs.length;j++){await pause();const o=PN.build(imgs.filter((_,k)=>k!==j),N,N,L.filter((_,k)=>k!==j),mask);loo.push(PN.photoError(o,imgs[j],L[j]));$('floo').textContent=`${(100*loo.reduce((a,b)=>a+b)/loo.length).toFixed(1)}%`}
+  $('winfo').textContent=`Done. On average the nets are ${(100*loo.reduce((a,b)=>a+b)/loo.length).toFixed(1)}% off from photos they never saw.`;
+  busy=false;refresh();
+});
+let downloads=null;
+(async()=>{try{downloads=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(_){downloads=null}})();
+$('dl').addEventListener('click',async()=>{
+  if(!obj)return;const fn='pixel-nets-photo-object.zip';
+  const readme=`# Pixel Nets: photo object\n\nWritten from ${photos.length} photos by photometric stereo: one small solve per pixel, no training.\nSame layout as every Pixel Nets object (${N} x ${N}); see FORMAT.md in the Pixel Nets repo, and csharp/PixelNet.cs to shade it.\n\nNeurons here: matte (cosine law with one relu-squared unit), unused, sharp shine fitted from the photos, unused.\n`;
+  const blob=PN.zip([{name:'photo-object.safetensors',parts:PN.safetensors(obj,'Photo object')},{name:'README.md',parts:[new TextEncoder().encode(readme)]}]);
+  try{
+    if(downloads){const r=await downloads.save({filename:fn,data:blob});$('winfo').textContent=r&&r.status==='saved'?`Saved ${fn}.`:`Sent ${fn}.`}
+    else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('winfo').textContent=`Saved ${fn}.`}
+  }catch(err){$('winfo').textContent=err&&err.code==='declined'?'Download cancelled.':`Could not save the file (${(err&&err.code)||'unknown error'}).`}
+});
+refresh();
+}
+</script>
+</body>
+</html>

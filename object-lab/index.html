@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Nets Object Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab bench for one rendering experiment
+   IDEA a light table: a sprite under a movable lamp, with a loupe on one pixel
+   PICTURE the live sprite, lit only by its handwritten per-pixel nets on the GPU, drawn large
+   COLOUR graphite-plum ground (dark in every theme, it is a lighting lab), warm white ink, tomato accent, lilac support
+   TYPE IBM Plex Sans for text, IBM Plex Mono for weights
+   LAYOUT laptop: bench left, controls and loupe right; phone: title, sticky bench, controls, loupe */
+:root{color-scheme:dark;--bg:#16131b;--panel:#211c28;--line:#3a3245;--ink:#f2ece4;--dim:#b9aec6;--acc:#ff5a3c;--sup:#a99be0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px clamp(20px,3vw,40px);align-items:start}
+.head{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px 32px}
+h1{font-size:clamp(32px,4.4vw,48px)}
+.sub{color:var(--dim);margin:8px 0 0;max-width:58ch}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px}
+.figs div{display:grid}
+.figs b{font-size:clamp(22px,2.6vw,30px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.figs span{font-size:13px;color:var(--dim)}
+.stage{position:sticky;top:16px;align-self:start}
+.bench{position:relative;aspect-ratio:1;width:100%;border-radius:14px;overflow:hidden;background:#0c0a10;border:1px solid var(--line)}
+.bench canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv{pointer-events:none}
+#ov{touch-action:none;cursor:crosshair}
+.busy{position:absolute;inset:auto 16px 16px 16px;padding:12px 14px;border-radius:10px;background:rgba(22,19,27,.88);border:1px solid var(--line);font-size:14px}
+.busy p{margin:0 0 8px}
+.bar{height:6px;border-radius:3px;background:#2b2434;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.hint{font-size:14px;color:var(--dim);margin:10px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.hint b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.side{display:grid;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.lbl{display:block;font-size:14px;color:var(--dim);margin:14px 0 8px}
+.lbl:first-child{margin-top:0}
+.lbl b{color:var(--ink);font-weight:500}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.seg label{display:inline-flex;align-items:center;font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#2b2434;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+.seg label{border-style:dashed;border-color:var(--sup)}
+.seg button:hover,.seg label:hover{border-color:var(--sup)}
+.seg button:focus-visible,input:focus-visible,.btn:focus-visible,.vh:focus-visible+label{outline:2px solid var(--sup);outline-offset:2px}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f0c}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note:empty{display:none}
+input[type=range]{width:100%;height:44px;margin:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+@media(max-width:760px){
+.top{display:flex;flex-direction:column;align-items:stretch}
+.stage{display:contents}
+.stick{position:sticky;top:0;z-index:3;background:var(--bg);padding-block:6px}
+.bench{width:min(100%,46svh);margin-inline:auto}
+.hint{margin-top:-8px}
+.figs{gap:8px 18px}
+}
+</style>
+<section class="band"><div class="wrap top">
+  <div class="head">
+    <div>
+      <h1>Every pixel is its own tiny net</h1>
+      <p class="sub">Step 1c. Each pixel holds its own weights, written by rules, not trained. The nets now run on the GPU, so a sprite can be 1024 × 1024: about a million nets every frame.</p>
+    </div>
+    <div class="figs">
+      <div><b id="npx">0</b><span>pixels, each a net</span></div>
+      <div><b>39</b><span>weights per net</span></div>
+      <div><b>0</b><span>training steps</span></div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="stick"><div class="bench">
+      <canvas id="cv"></canvas>
+      <canvas id="ov" aria-label="Sprite lit by per-pixel nets. Drag a lamp, or tap a pixel."></canvas>
+      <div class="busy" id="busy" hidden><p id="bt">Writing weights</p><div class="bar"><i id="bp"></i></div></div>
+    </div></div>
+    <p class="hint"><span id="hintt">Drag a lamp. Tap any pixel to see its net.</span><span>Total <b id="nw">0</b> weights · <b id="fps">on GPU</b></span></p>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <span class="lbl">Sprite</span>
+      <div class="seg" id="sp">
+        <button type="button" data-v="medallion" aria-pressed="true">Medallion</button>
+        <button type="button" data-v="orb" aria-pressed="false">Test orb</button>
+        <button type="button" data-v="leaf" aria-pressed="false">Leaf</button>
+        <button type="button" data-v="custom" id="cus" aria-pressed="false" hidden>Your image</button>
+        <input type="file" id="file" accept="image/*" class="vh"><label for="file">Load image</label>
+      </div>
+      <p class="note" id="finfo"></p>
+      <span class="lbl">Resolution (sprite width in pixels)</span>
+      <div class="seg" id="rs">
+        <button type="button" data-v="128" aria-pressed="false">128</button>
+        <button type="button" data-v="256" aria-pressed="false">256</button>
+        <button type="button" data-v="512" aria-pressed="true">512</button>
+        <button type="button" data-v="1024" aria-pressed="false">1024</button>
+      </div>
+      <p class="note">1024 takes a few seconds to write and uses about 120 MB of GPU memory. Your image keeps its own size, up to this limit.</p>
+      <span class="lbl" id="mlbl">Material</span>
+      <div class="seg" id="mt">
+        <button type="button" data-v="0" aria-pressed="true">Own</button>
+        <button type="button" data-v="1" aria-pressed="false">Matte</button>
+        <button type="button" data-v="2" aria-pressed="false">Shiny</button>
+        <button type="button" data-v="3" aria-pressed="false">Metal</button>
+        <button type="button" data-v="4" aria-pressed="false">Translucent</button>
+        <button type="button" data-v="5" aria-pressed="false">Glow</button>
+      </div>
+      <p class="note" id="mnote">Own: each pixel keeps its own material. The others rewrite every pixel's weights with one rule.</p>
+      <span class="lbl">Tap on the sprite</span>
+      <div class="seg" id="md">
+        <button type="button" data-v="inspect" aria-pressed="true">Inspect</button>
+        <button type="button" data-v="paint" aria-pressed="false">Paint material</button>
+      </div>
+      <label class="lbl" for="hz">Lamp <b id="hzn">A</b> height: <b id="hzv">70 in front</b></label>
+      <input type="range" id="hz" min="-40" max="120" step="1" value="70">
+      <div class="row seg">
+        <button type="button" id="sh" aria-pressed="true">Self-shadow</button>
+        <button type="button" id="l2" aria-pressed="false">Second lamp</button>
+        <button type="button" id="ob" aria-pressed="false">Orbit lamp A</button>
+      </div>
+    </div>
+    <div class="panel" id="loupe"></div>
+  </div>
+</div></section>
+
+<style>
+#loupe h2{font-size:20px;letter-spacing:0}
+.lph{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.sw{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);flex:none}
+.lpm{font-size:14px;color:var(--dim);margin:2px 0 0}
+.tw{overflow-x:auto;margin-top:12px}
+.tw table{width:100%;border-collapse:collapse;font:13px/1.3 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.tw caption,.cap{text-align:left;font:14px/1.4 "IBM Plex Sans",sans-serif;color:var(--dim);padding-bottom:6px;margin:0}
+.cap b{color:var(--ink);font-weight:500}
+.tw th,.tw td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tw th:first-child{text-align:left;font-family:"IBM Plex Sans",sans-serif;font-weight:500}
+.tw thead th{color:var(--dim);font-weight:400}
+.now{position:relative}
+.now i{position:absolute;left:0;top:22%;bottom:22%;background:color-mix(in srgb,var(--acc) 45%,transparent);border-radius:2px}
+.now span{position:relative}
+.hzb{margin-top:14px}
+.hzg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
+.hzg span{display:flex;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:6px;background:#2b2434;font:13px/1.2 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hzg b{color:var(--sup);font-weight:400}
+.btn{font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--sup);background:transparent;color:var(--ink);cursor:pointer;margin-top:10px}
+.btn:hover{background:#2b2434}
+</style>
+
+<style>
+.how{background:#1d1824;border-top:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+.how h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:16px}
+.how h3{font-size:18px;margin:28px 0 8px}
+.net{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-bottom:10px}
+.col{display:grid;gap:6px}
+.col p{margin:0;font-size:13px;color:var(--dim)}
+.col span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;text-align:center}
+.col .mid{border-color:var(--sup)}
+.col .ghost{border-style:dashed;color:var(--dim)}
+.arr{display:grid;justify-items:center;color:var(--sup);font-size:13px;line-height:1.2}
+.arr b{font-size:22px;font-weight:400}
+.gate{margin:0 0 20px;padding:8px 10px;border:1px dashed var(--sup);border-radius:8px;font-size:14px;color:var(--dim)}
+.how ol,.how ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.rules{width:100%;border-collapse:collapse}
+.rules th,.rules td{text-align:left;vertical-align:top;padding:10px 8px 10px 0;border-bottom:1px solid var(--line)}
+.rules th{font-weight:600;white-space:nowrap;padding-right:16px}
+.not{margin-top:clamp(24px,3vw,40px);padding:16px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.not b{color:var(--acc)}
+.small{font-size:13px;color:var(--dim);margin:14px 0 0}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.col span{font-size:13px;padding:6px 4px}}
+</style>
+<section class="band how"><div class="wrap">
+  <div class="cols">
+    <div>
+      <h2>How one pixel picks its color</h2>
+      <div class="net" aria-label="One pixel's net: 4 inputs, 4 neurons, 3 outputs">
+        <div class="col"><p>In</p><span>Lamp x</span><span>Lamp y</span><span>Lamp z</span><span>1</span></div>
+        <div class="arr"><b>→</b>16</div>
+        <div class="col"><p>Neurons</p><span class="mid">Matte</span><span class="mid">Soft</span><span class="mid">Sharp</span><span class="mid">Back</span></div>
+        <div class="arr"><b>→</b>12</div>
+        <div class="col"><p>Out</p><span>Red</span><span>Green</span><span>Blue</span><span class="ghost">+3 no lamp</span></div>
+      </div>
+      <p class="gate">+8 horizon weights form a shadow gate. It switches Matte, Soft and Sharp off when the lamp is below this pixel's horizon.</p>
+      <ol>
+        <li>The lamp's direction comes in as 3 numbers.</li>
+        <li>Each neuron asks one question. Matte: is the lamp facing me? Soft and Sharp: is it near my mirror angle? Back: is it behind me?</li>
+        <li>Each neuron multiplies, adds, cuts below zero, then squares.</li>
+        <li>The shadow gate checks: is the lamp above my horizon in its direction? If not, the front light closes.</li>
+        <li>The second layer mixes the 4 answers into red, green and blue.</li>
+        <li>Lamp distance scales the result. Two lamps: run the net twice and add.</li>
+      </ol>
+      <h3>On the GPU</h3>
+      <ul>
+        <li>Each pixel's 39 weights are stored in 10 textures, 4 numbers per pixel in each. Textures are the GPU's tensors.</li>
+        <li>One shader runs every pixel's net at the same time. That's the shape a game engine would use.</li>
+        <li>Your computer's processor only writes the weights, once, when a sprite loads or you paint.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>The rules, written as weights</h2>
+      <table class="rules">
+        <tbody>
+          <tr><th scope="row">Matte</th><td>Matte neuron weights = the pixel's normal (which way it faces). Shine almost off.</td></tr>
+          <tr><th scope="row">Shiny</th><td>Sharp neuron = the mirror direction × 60. A steep slope makes a tight white highlight.</td></tr>
+          <tr><th scope="row">Metal</th><td>Matte almost off. Highlights tinted with the pixel's own color. Sky reflection baked into "no lamp".</td></tr>
+          <tr><th scope="row">Translucent</th><td>Back neuron = the normal flipped. Thin pixels let more light through, so leaf veins show darker.</td></tr>
+          <tr><th scope="row">Glow</th><td>"No lamp" carries the color, so it shines in the dark.</td></tr>
+          <tr><th scope="row">Self-shadow</th><td>Walk the height map in 8 directions. Store the steepest rise in each. That's the pixel's horizon.</td></tr>
+          <tr><th scope="row">Dents</th><td>Pixels lower than their neighbors get a smaller "no lamp" value. Baked darkness in creases.</td></tr>
+        </tbody>
+      </table>
+      <h3>Your own image</h3>
+      <ul>
+        <li>Height is guessed: the shape is puffed up like a pillow, thick in the middle and thin at the edges. Brighter spots sit a bit higher.</li>
+        <li>Material is guessed by color: gold or orange → Metal, green → Translucent, very bright and colorful → Glow, strong colors → Shiny, the rest → Matte.</li>
+        <li>Wrong guess? Pick "Paint material", choose a brush, and paint over it.</li>
+        <li>Best input: a PNG with a transparent background. A flat background color is removed if all four corners match. Your image stays in this browser.</li>
+      </ul>
+      <p class="small">The three built-in sprites are drawn by code, at whatever resolution you pick. The Leaf starts with its lamp behind it.</p>
+    </div>
+  </div>
+  <p class="not"><b>Not yet:</b> shadows onto other objects, and bounced light. A pixel only knows its own sprite. Step 2 lets pixels pass light to their neighbors.</p>
+  <p class="small">Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a></p>
+</div></section>
+
+<script>
+{
+const NW=39;
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+const hash=(x,y,s)=>{let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296};
+const vn=(x,y,s)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),a=hash(xi,yi,s),b=hash(xi+1,yi,s),c=hash(xi,yi+1,s),d=hash(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)};
+const pause=()=>new Promise(r=>setTimeout(r,0));
+
+const PART=['','Leather','Raised star','Groove','Gold ring','Ruby','Crystal stud','Orb','Leaf','Leaf vein','Stem','Your image'];
+const MNAME=['','Matte','Shiny','Metal','Translucent','Glow'];
+const ARW=['→','↘','↓','↙','←','↖','↑','↗'];
+const DIRS=ARW.map((_,d)=>[Math.cos(d*Math.PI/4),Math.sin(d*Math.PI/4)]);
+// The rules. s: soft wrap, kd: matte strength, k1/k2: shine sharpness, ks1/ks2: shine strength, kt: backlight, amb: ambient, emit: glow
+const RULE=[null,
+ {s:.4,kd:1,k1:4,ks1:.05,k2:0,ks2:0,kt:0,amb:.1,tint:0,env:0,emit:0},
+ {s:.25,kd:.85,k1:8,ks1:.12,k2:60,ks2:1.4,kt:0,amb:.08,tint:0,env:0,emit:0},
+ {s:.2,kd:.06,k1:5,ks1:.8,k2:30,ks2:1.6,kt:0,amb:0,tint:1,env:1,emit:0},
+ {s:.5,kd:.5,k1:6,ks1:.1,k2:80,ks2:1.2,kt:1.6,amb:.12,tint:0,env:0,emit:0},
+ {s:.4,kd:.3,k1:0,ks1:0,k2:0,ks2:0,kt:0,amb:.05,tint:0,env:0,emit:1.1}];
+
+// Facts per pixel. R = grid width, S = R/128. Lamps live in a 128-wide space.
+let R=0,S=1,RES=512,z,alb,mat,thin,part,nrm,ao,hor;
+const C={R:0,w:0,h:0,z:null,alb:null,mat:null,thin:null};
+const lamps=[{x:42,y:38,z:70,c:[1,.82,.62],on:true,n:'A'},{x:98,y:96,z:30,c:[.45,.62,1],on:false,n:'B'}];
+let sprite='medallion',over=0,sel=[0,0],cur=0,orbitOn=false,raf=0,drag=null,shadowOn=true,mode='inspect',brush=1,busy=false,ready=false,loadId=0,count=0,lastImg=null;
+const tmp=new Float32Array(NW);
+
+function alloc(n){R=n;S=n/128;const P=n*n;z=new Float32Array(P);alb=new Float32Array(P*3);mat=new Uint8Array(P);thin=new Float32Array(P);part=new Uint8Array(P);nrm=new Float32Array(P*3);ao=new Float32Array(P);hor=new Float32Array(P*8)}
+function set(i,h,r,g,b,m,t,p){z[i]=h*S;alb[i*3]=r;alb[i*3+1]=g;alb[i*3+2]=b;mat[i]=m;thin[i]=t;part[i]=p}
+function boxBlur(a,n,r){
+  const W1=n+1,sat=new Float64Array(W1*W1);
+  for(let y=0;y<n;y++){let row=0;for(let x=0;x<n;x++){row+=a[y*n+x];sat[(y+1)*W1+x+1]=sat[y*W1+x+1]+row}}
+  const o=new Float32Array(n*n),k=(2*r+1)**2;
+  for(let y=0;y<n;y++){const y0=Math.max(0,y-r),y1=Math.min(n,y+r+1);for(let x=0;x<n;x++){const x0=Math.max(0,x-r),x1=Math.min(n,x+r+1);o[y*n+x]=(sat[y1*W1+x1]-sat[y0*W1+x1]-sat[y1*W1+x0]+sat[y0*W1+x0])/k}}
+  return o;
+}
+
+// Built-in sprites, drawn in a 128-wide space at any resolution.
+function medallion(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,dx=X-64,dy=Y-64,r=Math.hypot(dx,dy),th=Math.atan2(dy,dx);
+    if(r>56)continue;
+    if(r>=44){let h=4+6*Math.sin(Math.PI*(r-44)/12);if(r>52.5)h+=.8*Math.cos(th*60);set(i,h,.9,.67,.26,3,0,4);continue}
+    const k=.9+.2*vn(X*.15,Y*.15,3);
+    let h=2+.3*vn(X*.35,Y*.35,1)+.15*vn(X*1.3,Y*1.3,2)+.06*vn(X*4,Y*4,7),cr=.5*k,cg=.32*k,cb=.21*k,m=1,tn=0,p=1;
+    if(r>38&&r<42){const g=Math.sin(Math.PI*(r-38)/4);h-=1.6*g;cr*=1-.4*g;cg*=1-.4*g;cb*=1-.4*g;p=3}
+    const rs=15+14*Math.abs(Math.cos(3*th))**3;
+    if(r<rs+2.5){h+=2.2*clamp((rs+2.5-r)/2.5,0,1);cr=.6*k;cg=.41*k;cb=.27*k;p=2}
+    for(let s=0;s<6;s++){const a=(30+60*s)*Math.PI/180,d=Math.hypot(dx-26*Math.cos(a),dy-26*Math.sin(a));if(d<3.6){h=2.2+2.6*Math.sqrt(1-(d/3.6)**2);cr=.38;cg=.86;cb=1;m=5;p=6}}
+    if(r<12){h=4.2+7*Math.sqrt(1-(r/12)**2);cr=.8;cg=.1;cb=.2;m=4;tn=.6+.4*r/12;p=5}
+    set(i,h,cr,cg,cb,m,tn,p);
+  }
+}
+function orb(){
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,r=Math.hypot((x+.5)/S-64,(y+.5)/S-64);if(r>=50)continue;
+    const h=Math.sqrt(2500-r*r);set(i,h,.22,.5,.86,2,.15+.85*(1-h/50),7);
+  }
+}
+function leaf(){
+  const ax=18,ay=110,bx=112,by=18,L=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/L,uy=(by-ay)/L;
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,X=(x+.5)/S,Y=(y+.5)/S,px=X-ax,py=Y-ay,u=(px*ux+py*uy)/L,v=-px*uy+py*ux,av=Math.abs(v);
+    if(u>0&&u<1){
+      const w=27*Math.sin(Math.PI*u)**.7*(1.05-.25*u)+1.1*Math.abs(Math.sin(u*Math.PI*16));
+      if(av<w){
+        const q=v/w,k=.88+.24*vn(X*.12,Y*.12,5);
+        let h=5*(1-q*q)+.3*vn(X*.5,Y*.5,4),cr=.26*k,cg=.54*k,cb=.17*k,tn=.95,p=8,vein=av<1.3;
+        if(!vein&&av<w*.9){const s=u*11-av/w*1.7;vein=Math.abs(s-Math.round(s))<.09}
+        if(vein){h+=av<1.3?1:.5;cr=.58;cg=.76;cb=.34;tn=.35;p=9}
+        set(i,h,cr,cg,cb,4,tn,p);continue;
+      }
+    }
+    if(segd(X,Y,7,121,ax+3*ux,ay+3*uy)<1.7)set(i,2,.42,.32,.18,1,0,10);
+  }
+}
+function custom(){z.set(C.z);alb.set(C.alb);mat.set(C.mat);thin.set(C.thin);for(let i=0;i<R*R;i++)part[i]=mat[i]?11:0}
+const SPR={medallion,orb,leaf};
+const PRE={medallion:{sel:[40,22],a:[42,38,70]},orb:{sel:[46,40],a:[38,36,64]},leaf:{sel:[76,70],a:[60,58,-28]},custom:{sel:[64,64],a:[40,36,70]}};
+
+// Facts each pixel reads from its sprite: facing direction, dents, and its horizon in 8 directions.
+async function geom(id,p0,p1){
+  const Z=(x,y)=>x<0||y<0||x>=R||y>=R?0:z[y*R+x];
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const i=y*R+x;if(!mat[i])continue;
+    const nx=-(Z(x+1,y)-Z(x-1,y))/2,ny=-(Z(x,y+1)-Z(x,y-1))/2,l=Math.hypot(nx,ny,1);
+    nrm[i*3]=nx/l;nrm[i*3+1]=ny/l;nrm[i*3+2]=1/l;
+  }
+  const avg=boxBlur(z,R,Math.max(2,Math.round(2*S)));
+  for(let i=0;i<R*R;i++)if(mat[i])ao[i]=clamp(1-.16*Math.max(0,avg[i]-z[i])/S,.55,1);
+  const T=[];for(let t=1;t<=24*S;t=Math.max(t*1.35,t+1)){const v=Math.round(t);if(!T.includes(v))T.push(v)}
+  const OFF=DIRS.map(([cx,cy])=>T.flatMap(t=>[Math.round(cx*t),Math.round(cy*t),t]));
+  const ch=Math.max(4,Math.round(R/24));
+  for(let y0=0;y0<R;y0+=ch){
+    for(let y=y0;y<Math.min(R,y0+ch);y++)for(let x=0;x<R;x++){
+      const i=y*R+x;if(!mat[i])continue;const zi=z[i];
+      for(let d=0;d<8;d++){
+        let m=-1;const o=OFF[d];
+        for(let k=0;k<o.length;k+=3){const xx=x+o[k],yy=y+o[k+1];if(xx<0||yy<0||xx>=R||yy>=R)break;const sl=(z[yy*R+xx]-zi)/o[k+2];if(sl>m)m=sl}
+        hor[i*8+d]=m;
+      }
+    }
+    progress(p0+(p1-p0)*Math.min(1,(y0+ch)/R));await pause();if(id!==loadId)return false;
+  }
+  return true;
+}
+
+// Write one pixel's 39 weights from the rules. No training anywhere.
+function buildPixel(i,w){
+  w.fill(0);
+  const Q=RULE[over||mat[i]];
+  const nx=nrm[i*3],ny=nrm[i*3+1],nz=nrm[i*3+2],rx=2*nz*nx,ry=2*nz*ny,rz=2*nz*nz-1;
+  const A=[lin(alb[i*3]),lin(alb[i*3+1]),lin(alb[i*3+2])],mx=Math.max(A[0],A[1],A[2])||1;
+  const sp=Q.tint?A:[1,1,1],tk=thin[i]||clamp(1-z[i]/(14*S),.2,.9),env=clamp(.5-.5*ry,0,1),o=ao[i];
+  w[0]=(1-Q.s)*nx;w[1]=(1-Q.s)*ny;w[2]=(1-Q.s)*nz;w[3]=Q.s;
+  if(Q.k1){w[4]=Q.k1*rx;w[5]=Q.k1*ry;w[6]=Q.k1*rz;w[7]=1-Q.k1}
+  if(Q.k2){w[8]=Q.k2*rx;w[9]=Q.k2*ry;w[10]=Q.k2*rz;w[11]=1-Q.k2}
+  if(Q.kt){w[12]=-nx;w[13]=-ny;w[14]=-nz}
+  for(let c=0;c<3;c++){
+    const q=16+c*4,st=A[c]/mx;
+    w[q]=A[c]*Q.kd*o;w[q+1]=sp[c]*Q.ks1;w[q+2]=sp[c]*Q.ks2;w[q+3]=st*st*Q.kt*tk;
+    w[28+c]=A[c]*(Q.amb*o+(Q.env?(.05+.4*env*env)*o:0)+Q.emit);
+  }
+  for(let d=0;d<8;d++)w[31+d]=hor[i*8+d];
+}
+
+// ---------- GPU ----------
+const cv=$('cv'),ov=$('ov'),oc=ov.getContext('2d');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+const VS=`#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const FS1=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;
+uniform sampler2DArray A;uniform sampler2DArray B;uniform vec4 L0;uniform vec4 L1;uniform vec3 C0;uniform vec3 C1;uniform float RR;uniform int SH;
+out vec4 o;
+vec4 w0,w1,w2,w3,rr,gg,bb;float H[8];float zz;vec2 pc;
+vec3 lamp(vec4 L,vec3 col){
+  if(L.w<.5)return vec3(0.);
+  vec3 d=vec3(L.xy-pc,L.z-zz);float g=1.;
+  if(SH==1){float pl=length(d.xy);if(pl>.5){float a=atan(d.y,d.x)/.78539816;if(a<0.)a+=8.;int i0=int(floor(a))%8;float hr=mix(H[i0],H[(i0+1)%8],fract(a));g=clamp(.5+(d.z/pl-hr)*3.,0.,1.);}}
+  float d2=dot(d,d);vec4 x=vec4(d*inversesqrt(max(d2,1e-6)),1.);
+  vec4 a=max(vec4(dot(w0,x),dot(w1,x),dot(w2,x),dot(w3,x)),0.);a*=a;a.xyz*=g;
+  return col*(2.5/(1.+d2/RR))*vec3(dot(rr,a),dot(gg,a),dot(bb,a));
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec4 b3=texelFetch(B,ivec3(p,3),0);
+  if(b3.a<-.5){o=vec4(0.);return;}
+  zz=b3.a;pc=vec2(p)+.5;
+  w0=texelFetch(A,ivec3(p,0),0);w1=texelFetch(A,ivec3(p,1),0);w2=texelFetch(A,ivec3(p,2),0);w3=texelFetch(A,ivec3(p,3),0);
+  rr=texelFetch(B,ivec3(p,0),0);gg=texelFetch(B,ivec3(p,1),0);bb=texelFetch(B,ivec3(p,2),0);
+  vec4 h0=texelFetch(B,ivec3(p,4),0),h1=texelFetch(B,ivec3(p,5),0);
+  H=float[8](h0.x,h0.y,h0.z,h0.w,h1.x,h1.y,h1.z,h1.w);
+  vec3 c=b3.rgb+lamp(L0,C0)+lamp(L1,C1);
+  o=vec4(pow(1.-exp(-1.25*max(c,0.)),vec3(1./2.2)),1.);
+}`;
+const FS2=`#version 300 es
+precision highp float;
+uniform sampler2D T;uniform vec2 V;uniform vec4 G0;uniform vec4 G1;uniform vec3 C0;uniform vec3 C1;
+out vec4 o;
+vec3 glow(vec3 bg,vec4 G,vec3 c,vec2 uv){if(G.w<.5)return bg;float r=(26.+abs(G.z)*.8)/128.;float t=max(0.,1.-distance(uv,G.xy)/r);return mix(bg,c,t*(G.z<0.?.55:.18));}
+void main(){
+  vec2 uv=vec2(gl_FragCoord.x/V.x,1.-gl_FragCoord.y/V.y);
+  vec3 bg=vec3(.047,.039,.063);bg=glow(bg,G0,C0,uv);bg=glow(bg,G1,C1,uv);
+  vec4 s=texture(T,uv);
+  o=vec4(bg*(1.-s.a)+s.rgb,1.);
+}`;
+let P1=null,P2=null,vao=null,texA=null,texB=null,texO=null,fbo=null;
+function prog(fs){
+  const p=gl.createProgram();
+  for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}
+  return {p,u};
+}
+function allocGPU(){
+  for(const t of [texA,texB,texO])if(t)gl.deleteTexture(t);
+  if(fbo)gl.deleteFramebuffer(fbo);
+  const arr=(fmt,layers)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,fmt,R,R,layers);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t};
+  texA=arr(gl.RGBA32F,4);texB=arr(gl.RGBA16F,6);
+  texO=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texO);
+  gl.texStorage2D(gl.TEXTURE_2D,Math.floor(Math.log2(R))+1,gl.RGBA8,R,R);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texO,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+// Upload rows y0..y1: layer 1 weights to A (4 layers), layer 2 + no-lamp + height + horizons to B (6 layers).
+function upload(y0,y1){
+  const h=y1-y0;if(h<=0)return;
+  const n=R*h,bA=new Float32Array(n*16),bB=new Float32Array(n*24);
+  for(let y=y0;y<y1;y++)for(let x=0;x<R;x++){
+    const i=y*R+x,k=(y-y0)*R+x;
+    if(!mat[i]){bB[(3*n+k)*4+3]=-1;continue}
+    buildPixel(i,tmp);
+    for(let l=0;l<4;l++)for(let c=0;c<4;c++)bA[(l*n+k)*4+c]=tmp[l*4+c];
+    for(let l=0;l<3;l++)for(let c=0;c<4;c++)bB[(l*n+k)*4+c]=tmp[16+l*4+c];
+    bB[(3*n+k)*4]=tmp[28];bB[(3*n+k)*4+1]=tmp[29];bB[(3*n+k)*4+2]=tmp[30];bB[(3*n+k)*4+3]=z[i];
+    for(let c=0;c<8;c++)bB[((4+(c>>2))*n+k)*4+(c&3)]=tmp[31+c];
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);
+  for(let l=0;l<4;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,y0,l,R,h,1,gl.RGBA,gl.FLOAT,bA.subarray(l*n*4,(l+1)*n*4));
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);
+  for(let l=0;l<6;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,y0,l,R,h,1,gl.RGBA,gl.FLOAT,bB.subarray(l*n*4,(l+1)*n*4));
+}
+async function writeAll(p0,p1,id){
+  const ch=Math.max(8,Math.round(R/16));
+  for(let y0=0;y0<R;y0+=ch){upload(y0,Math.min(R,y0+ch));progress(p0+(p1-p0)*Math.min(1,(y0+ch)/R));await pause();if(id!==undefined&&id!==loadId)return false}
+  return true;
+}
+function gpuFrame(){
+  const dpr=Math.min(2,window.devicePixelRatio||1),px=Math.max(1,Math.round(cv.clientWidth*dpr));
+  if(cv.width!==px){cv.width=px;cv.height=px}
+  gl.bindVertexArray(vao);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,R,R);gl.useProgram(P1.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);gl.uniform1i(P1.u.A,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);gl.uniform1i(P1.u.B,1);
+  lamps.forEach((l,j)=>{gl.uniform4f(P1.u['L'+j],l.x*S,l.y*S,l.z*S,l.on?1:0);gl.uniform3f(P1.u['C'+j],l.c[0],l.c[1],l.c[2])});
+  gl.uniform1f(P1.u.RR,(75*S)**2);gl.uniform1i(P1.u.SH,shadowOn?1:0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(P2.p);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texO);
+  if(R>cv.width){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)}
+  else{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)}
+  gl.uniform1i(P2.u.T,2);gl.uniform2f(P2.u.V,cv.width,cv.height);
+  lamps.forEach((l,j)=>{gl.uniform4f(P2.u['G'+j],l.x/128,l.y/128,l.z,l.on?1:0);gl.uniform3f(P2.u['C'+j],l.c[0],l.c[1],l.c[2])});
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
+// ---------- CPU copy of one pixel, for the loupe ----------
+function fireCPU(w,x,y,l){
+  let lx=l.x*S-(x+.5),ly=l.y*S-(y+.5),lz=l.z*S-z[y*R+x],g=1;
+  if(shadowOn){const pl=Math.hypot(lx,ly);if(pl>.5){let a=Math.atan2(ly,lx)/(Math.PI/4);if(a<0)a+=8;const d0=Math.floor(a)%8,t=a-Math.floor(a),hr=w[31+d0]*(1-t)+w[31+(d0+1)%8]*t;g=clamp(.5+(lz/pl-hr)*3,0,1)}}
+  const d2=lx*lx+ly*ly+lz*lz,dl=Math.sqrt(d2)||1;lx/=dl;ly/=dl;lz/=dl;
+  const h=[0,0,0,0];
+  for(let k=0;k<4;k++){const a=w[k*4]*lx+w[k*4+1]*ly+w[k*4+2]*lz+w[k*4+3];h[k]=a>0?a*a:0}
+  h[0]*=g;h[1]*=g;h[2]*=g;
+  return [h,2.5/(1+d2/((75*S)**2)),g];
+}
+function shadeCPU(x,y){
+  const c=[tmp[28],tmp[29],tmp[30]];
+  for(const l of lamps){if(!l.on)continue;const [h,I]=fireCPU(tmp,x,y,l);for(let k=0;k<3;k++)c[k]+=l.c[k]*I*(tmp[16+k*4]*h[0]+tmp[17+k*4]*h[1]+tmp[18+k*4]*h[2]+tmp[19+k*4]*h[3])}
+  return c.map(v=>Math.round(255*Math.pow(1-Math.exp(-1.25*Math.max(0,v)),1/2.2)));
+}
+
+// ---------- drawing ----------
+let pend=false,frames=0,fpsT=0;
+function requestRender(){if(pend||orbitOn)return;pend=true;requestAnimationFrame(()=>{pend=false;frame()})}
+function frame(){if(ready&&!busy)gpuFrame();overlay();loupe()}
+function brushR(){return Math.max(1,Math.round(1.5*S))}
+function overlay(){
+  const dpr=Math.min(2,window.devicePixelRatio||1),px=Math.max(1,Math.round(ov.clientWidth*dpr));
+  if(ov.width!==px){ov.width=px;ov.height=px}
+  const k=px/Math.max(1,R),u=px/128;
+  oc.clearRect(0,0,px,px);
+  if(ready){
+    oc.strokeStyle='#ff5a3c';oc.lineWidth=2*dpr;
+    if(mode==='paint'){const b=brushR();oc.strokeRect((sel[0]-b)*k,(sel[1]-b)*k,(2*b+1)*k,(2*b+1)*k)}
+    else{const cx=(sel[0]+.5)*k,cy=(sel[1]+.5)*k,s=Math.max(k,3*dpr);oc.strokeRect(cx-s/2-dpr,cy-s/2-dpr,s+2*dpr,s+2*dpr);oc.beginPath();oc.arc(cx,cy,s+10*dpr,0,Math.PI*2);oc.stroke()}
+  }
+  lamps.forEach((l,j)=>{
+    if(!l.on)return;
+    const cx=l.x*u,cy=l.y*u,r=13*dpr,col=`rgb(${l.c.map(v=>Math.round(v*255)).join(',')})`;
+    oc.beginPath();oc.arc(cx,cy,r,0,Math.PI*2);
+    oc.fillStyle=l.z>=0?col:'rgba(12,10,16,.65)';oc.fill();
+    oc.setLineDash(l.z<0?[4*dpr,3*dpr]:[]);oc.lineWidth=(j===cur?2.5:1.5)*dpr;
+    oc.strokeStyle=j===cur?'#ffffff':'rgba(255,255,255,.6)';oc.stroke();oc.setLineDash([]);
+    oc.fillStyle=l.z>=0?'#16131b':col;oc.font=`600 ${13*dpr}px "IBM Plex Sans",sans-serif`;
+    oc.textAlign='center';oc.textBaseline='middle';oc.fillText(l.n,cx,cy+dpr);
+  });
+}
+
+const f=v=>Math.abs(v)<.005?'0':v.toFixed(2).replace('-','−');
+function loupe(){
+  const el=$('loupe');
+  if(!ready){el.innerHTML='<h2>Loupe</h2><p class="lpm">Waiting for the weights.</p>';return}
+  const [x,y]=sel,i=y*R+x;
+  if(!mat[i]){el.innerHTML=`<div class="lph"><div class="sw"></div><div><h2>Pixel ${x}, ${y}</h2><p class="lpm">Empty. No net lives here. Tap the sprite.</p></div></div>`;return}
+  buildPixel(i,tmp);
+  const l=lamps[cur].on?lamps[cur]:lamps[0],[h,,g]=fireCPU(tmp,x,y,l),rgb=shadeCPU(x,y),NN=['Matte','Soft','Sharp','Back'];
+  const gs=!shadowOn?'(self-shadow off)':g<.05?'(in shadow)':g>.95?'(lit)':'(shadow edge)';
+  el.innerHTML=`<div class="lph"><div class="sw" style="background:rgb(${rgb.join(',')})"></div><div><h2>Pixel ${x}, ${y}</h2><p class="lpm">${PART[part[i]]} · ${MNAME[over||mat[i]]} rule · grid ${R}×${R}</p></div></div>
+  <div class="tw"><table><caption>Layer 1: lamp direction → 4 neurons</caption><thead><tr><th scope="col">Neuron</th><th scope="col">x</th><th scope="col">y</th><th scope="col">z</th><th scope="col">bias</th><th scope="col">Lamp ${l.n} now</th></tr></thead><tbody>${
+    NN.map((n,k)=>`<tr><th scope="row">${n}</th>${[0,1,2,3].map(j=>`<td>${f(tmp[k*4+j])}</td>`).join('')}<td class="now"><i style="width:${Math.min(100,h[k]*100).toFixed(0)}%"></i><span>${f(h[k])}</span></td></tr>`).join('')
+  }</tbody></table></div>
+  <div class="hzb"><p class="cap">Shadow gate: horizon rise in 8 directions</p><div class="hzg">${ARW.map((a,j)=>`<span><b>${a}</b>${f(tmp[31+j])}</span>`).join('')}</div><p class="cap">Lamp ${l.n} gate now: <b>${f(g)}</b> ${gs}</p></div>
+  <div class="tw"><table><caption>Layer 2: 4 neurons → color</caption><thead><tr><th scope="col">Out</th>${NN.map(n=>`<th scope="col">${n}</th>`).join('')}<th scope="col">No lamp</th></tr></thead><tbody>${
+    ['Red','Green','Blue'].map((n,c)=>`<tr><th scope="row">${n}</th>${[0,1,2,3].map(j=>`<td>${f(tmp[16+c*4+j])}</td>`).join('')}<td>${f(tmp[28+c])}</td></tr>`).join('')
+  }</tbody></table></div>
+  <button type="button" class="btn" id="cp">Copy this net</button>`;
+}
+$('loupe').addEventListener('click',async e=>{
+  const btn=e.target.closest('#cp');if(!btn||!ready)return;
+  const [x,y]=sel,i=y*R+x;buildPixel(i,tmp);const a=Array.from(tmp,v=>+v.toFixed(4));
+  const o={pixel:[x,y],grid:R,part:PART[part[i]],rule:MNAME[over||mat[i]],activation:'relu then square',inputs:['Lx','Ly','Lz','1'],
+    layer1:{matte:a.slice(0,4),soft:a.slice(4,8),sharp:a.slice(8,12),back:a.slice(12,16)},
+    layer2:{red:a.slice(16,20),green:a.slice(20,24),blue:a.slice(24,28)},noLamp:a.slice(28,31),
+    shadowGate:{directions:['E','SE','S','SW','W','NW','N','NE'],horizonRise:a.slice(31,39)}};
+  try{await navigator.clipboard.writeText(JSON.stringify(o,null,1));btn.textContent='Copied'}catch(_){btn.textContent='Copy was blocked here'}
+});
+
+// ---------- your own image ----------
+function guess(r,g,b){
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),s=mx?(mx-mn)/mx:0;let h=0;
+  if(mx>mn){h=mx===r?((g-b)/(mx-mn)+6)%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60}
+  if(mx>.92&&s>.45)return 5;
+  if(h>=28&&h<=62&&s>.4&&mx>.4)return 3;
+  if(h>70&&h<170&&s>.3)return 4;
+  if(s>.55&&mx>.45)return 2;
+  return 1;
+}
+function makeCustom(im){
+  const iw=im.width,ih=im.height,sc=Math.min(1,RES/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*sc)),h=Math.max(1,Math.round(ih*sc));
+  const n=Math.max(16,w,h),ox=(n-w)>>1,oy=(n-h)>>1,s=n/128;
+  const t=document.createElement('canvas');t.width=t.height=n;const tc=t.getContext('2d');
+  tc.imageSmoothingEnabled=sc<1;tc.drawImage(im,ox,oy,w,h);
+  const px=tc.getImageData(0,0,n,n).data,P=n*n,m=new Uint8Array(P);
+  let clear=0;for(let y=oy;y<oy+h;y++)for(let x=ox;x<ox+w;x++)if(px[(y*n+x)*4+3]<128)clear++;
+  let bg=null;
+  if(!clear){
+    const cs=[[ox,oy],[ox+w-1,oy],[ox,oy+h-1],[ox+w-1,oy+h-1]].map(([x,y])=>{const q=(y*n+x)*4;return [px[q],px[q+1],px[q+2]]});
+    const av=[0,1,2].map(c=>cs.reduce((a,v)=>a+v[c],0)/4);
+    if(cs.every(v=>Math.hypot(v[0]-av[0],v[1]-av[1],v[2]-av[2])<26))bg=av;
+  }
+  for(let i=0;i<P;i++){const q=i*4;if(px[q+3]<128)continue;if(bg&&Math.hypot(px[q]-bg[0],px[q+1]-bg[1],px[q+2]-bg[2])<30)continue;m[i]=1}
+  const D=new Float32Array(P),G=(x,y)=>x<0||y<0||x>=n||y>=n?0:D[y*n+x];
+  for(let i=0;i<P;i++)D[i]=m[i]?1e9:0;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;if(m[i])D[i]=Math.min(D[i],G(x-1,y)+1,G(x,y-1)+1,G(x-1,y-1)+1.41,G(x+1,y-1)+1.41)}
+  for(let y=n-1;y>=0;y--)for(let x=n-1;x>=0;x--){const i=y*n+x;if(m[i])D[i]=Math.min(D[i],G(x+1,y)+1,G(x,y+1)+1,G(x+1,y+1)+1.41,G(x-1,y+1)+1.41)}
+  let lu=new Float32Array(P);
+  for(let i=0;i<P;i++)if(m[i]){const q=i*4;lu[i]=(.3*px[q]+.59*px[q+1]+.11*px[q+2])/255}
+  lu=boxBlur(lu,n,Math.max(1,Math.round(s)));
+  let hh=new Float32Array(P);
+  for(let i=0;i<P;i++)if(m[i])hh[i]=2.6*Math.sqrt(D[i]*s)+2.5*s*(lu[i]-.5)+.5*s;
+  hh=boxBlur(boxBlur(hh,n,Math.max(1,Math.round(1.5*s))),n,Math.max(1,Math.round(1.5*s)));
+  C.R=n;C.w=w;C.h=h;C.z=new Float32Array(P);C.alb=new Float32Array(P*3);C.mat=new Uint8Array(P);C.thin=new Float32Array(P);
+  let cnt=0;
+  for(let i=0;i<P;i++){
+    if(!m[i])continue;cnt++;
+    const q=i*4,r=px[q]/255,g=px[q+1]/255,bl=px[q+2]/255;
+    C.z[i]=Math.max(.3*s,hh[i]);C.alb[i*3]=r;C.alb[i*3+1]=g;C.alb[i*3+2]=bl;C.mat[i]=guess(r,g,bl);C.thin[i]=clamp(1-D[i]/(8*s),.2,.95);
+  }
+  return cnt;
+}
+const readImg=fl=>window.createImageBitmap?createImageBitmap(fl):new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(fl)});
+$('file').addEventListener('change',async e=>{
+  const fl=e.target.files&&e.target.files[0];e.target.value='';if(!fl||busy)return;
+  try{
+    const im=await readImg(fl);
+    if(!makeCustom(im)){$('finfo').textContent='No visible pixels found in that image.';return}
+    lastImg=im;$('cus').hidden=false;press($('sp'),$('cus'));sprite='custom';
+    $('finfo').textContent=`Loaded at ${C.w}×${C.h} px. Height and materials are guessed. Use "Paint material" to fix them.`;
+    load();
+  }catch(_){$('finfo').textContent='Could not read that image. Try a PNG or JPEG.'}
+});
+
+// ---------- loading ----------
+function progress(p){$('bp').style.width=`${Math.round(clamp(p,0,1)*100)}%`}
+function busyOn(t){busy=true;$('bt').textContent=t;progress(0);$('busy').hidden=false}
+function busyOff(){busy=false;$('busy').hidden=true}
+function syncH(){const l=lamps[cur];$('hz').value=l.z;$('hzn').textContent=l.n;$('hzv').textContent=l.z>0?`${l.z} in front`:l.z<0?`${-l.z} behind`:'level with the sprite'}
+async function load(){
+  const id=++loadId;
+  ready=false;busyOn('Drawing the sprite');await pause();if(id!==loadId)return;
+  if(sprite==='custom'){alloc(C.R);custom()}else{alloc(RES);SPR[sprite]()}
+  const p=PRE[sprite];
+  if(!orbitOn){lamps[0].x=p.a[0];lamps[0].y=p.a[1]}
+  lamps[0].z=p.a[2];cur=0;syncH();
+  $('bt').textContent=`Reading the shape: normals, dents, horizons (${R}×${R})`;
+  if(!await geom(id,.05,.7))return;
+  $('bt').textContent='Writing every pixel\'s weights to the GPU';
+  allocGPU();
+  if(!await writeAll(.7,1,id))return;
+  count=0;for(let i=0;i<R*R;i++)if(mat[i])count++;
+  sel=[Math.floor(p.sel[0]*S),Math.floor(p.sel[1]*S)];
+  let best=.01;const st=Math.max(1,Math.round(S));
+  for(let y=0;y<R;y+=st)for(let x=0;x<R;x+=st){const i=y*R+x;if(!mat[i])continue;buildPixel(i,tmp);const [h]=fireCPU(tmp,x,y,lamps[0]),s=h[1]+h[2]+h[3]*.5;if(s>best){best=s;sel=[x,y]}}
+  $('npx').textContent=count.toLocaleString('en-US');$('nw').textContent=(count*NW).toLocaleString('en-US');
+  ready=true;busyOff();
+  if(orbitOn)frame();else requestRender();
+}
+async function rewrite(){busyOn('Rewriting every pixel\'s weights');await writeAll(0,1);busyOff();requestRender()}
+
+function startOrbit(){
+  orbitOn=true;$('ob').setAttribute('aria-pressed','true');
+  const t0=performance.now(),a0=Math.atan2(lamps[0].y-64,lamps[0].x-64);fpsT=t0;frames=0;
+  const step=t=>{
+    if(!orbitOn)return;
+    const a=a0+(t-t0)/1000*.8;lamps[0].x=64+40*Math.cos(a);lamps[0].y=64+40*Math.sin(a);
+    frame();frames++;
+    if(t-fpsT>500){$('fps').textContent=`${Math.round(frames*1000/(t-fpsT))} fps`;frames=0;fpsT=t}
+    raf=requestAnimationFrame(step);
+  };
+  raf=requestAnimationFrame(step);
+}
+function stopOrbit(){orbitOn=false;cancelAnimationFrame(raf);$('ob').setAttribute('aria-pressed','false');$('fps').textContent='on GPU'}
+
+const press=(box,btn)=>{for(const b of box.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===btn))};
+function setMode(m){
+  mode=m;press($('md'),$('md').querySelector(`[data-v="${m}"]`));
+  const own=$('mt').querySelector('[data-v="0"]');
+  if(m==='paint'){
+    own.hidden=true;$('mlbl').textContent='Brush';
+    press($('mt'),$('mt').querySelector(`[data-v="${brush}"]`));
+    $('mnote').textContent='Paint mode: drag on the sprite to set each pixel\'s own material.';
+    $('hintt').textContent='Drag a lamp, or drag on the sprite to paint.';
+    if(over){over=0;rewrite()}else requestRender();
+  }else{
+    own.hidden=false;$('mlbl').textContent='Material';press($('mt'),own);
+    $('mnote').textContent='Own: each pixel keeps its own material. The others rewrite every pixel\'s weights with one rule.';
+    $('hintt').textContent='Drag a lamp. Tap any pixel to see its net.';
+    requestRender();
+  }
+}
+$('sp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;press($('sp'),b);sprite=b.dataset.v;load()});
+$('rs').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||busy)return;press($('rs'),b);RES=+b.dataset.v;
+  if(sprite==='custom'&&lastImg){makeCustom(lastImg);$('finfo').textContent=`Loaded at ${C.w}×${C.h} px. Height and materials are guessed. Use "Paint material" to fix them.`}
+  load();
+});
+$('mt').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||busy)return;press($('mt'),b);
+  if(mode==='paint'){brush=+b.dataset.v||1}else{over=+b.dataset.v;rewrite()}
+});
+$('md').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!busy)setMode(b.dataset.v)});
+$('hz').addEventListener('input',e=>{lamps[cur].z=+e.target.value;syncH();requestRender()});
+$('sh').addEventListener('click',()=>{shadowOn=!shadowOn;$('sh').setAttribute('aria-pressed',String(shadowOn));requestRender()});
+$('l2').addEventListener('click',()=>{const on=!lamps[1].on;lamps[1].on=on;$('l2').setAttribute('aria-pressed',String(on));cur=on?1:0;syncH();requestRender()});
+$('ob').addEventListener('click',()=>{orbitOn?stopOrbit():startOrbit()});
+
+const pos=e=>{const r=ov.getBoundingClientRect();return [(e.clientX-r.left)/r.width*128,(e.clientY-r.top)/r.height*128,r.width/128]};
+function pick(X,Y){const x=clamp(Math.floor(X*S),0,R-1),y=clamp(Math.floor(Y*S),0,R-1);if(x===sel[0]&&y===sel[1])return;sel=[x,y];requestRender()}
+function paint(X,Y){
+  if(!ready||busy)return;
+  const cx=clamp(Math.floor(X*S),0,R-1),cy=clamp(Math.floor(Y*S),0,R-1),b=brushR();let ch=false;
+  for(let v=-b;v<=b;v++)for(let u=-b;u<=b;u++){
+    const x=cx+u,y=cy+v;if(x<0||y<0||x>=R||y>=R)continue;
+    const i=y*R+x;if(!mat[i]||mat[i]===brush)continue;
+    mat[i]=brush;if(sprite==='custom')C.mat[i]=brush;ch=true;
+  }
+  sel=[cx,cy];
+  if(ch)upload(Math.max(0,cy-b),Math.min(R,cy+b+1));
+  requestRender();
+}
+ov.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const [X,Y,k]=pos(e);let best=null,bd=26/k;
+  lamps.forEach((l,j)=>{if(!l.on)return;const d=Math.hypot(l.x-X,l.y-Y);if(d<bd){bd=d;best=j}});
+  try{ov.setPointerCapture(e.pointerId)}catch(_){}
+  if(best!==null){drag=best;cur=best;if(best===0&&orbitOn)stopOrbit();syncH();requestRender()}
+  else if(!ready)return;
+  else if(mode==='paint'){drag='paint';paint(X,Y)}
+  else{drag='pick';pick(X,Y)}
+});
+ov.addEventListener('pointermove',e=>{
+  if(drag===null)return;
+  const [X,Y]=pos(e);
+  if(drag==='pick')pick(X,Y);
+  else if(drag==='paint')paint(X,Y);
+  else{const l=lamps[drag];l.x=clamp(X,0,128);l.y=clamp(Y,0,128);requestRender()}
+});
+const end=()=>{drag=null};
+ov.addEventListener('pointerup',end);ov.addEventListener('pointercancel',end);
+const ro=new ResizeObserver(()=>{if(orbitOn)return;requestRender()});ro.observe(ov);
+
+if(!gl){
+  busyOn('This needs WebGL2, which this browser does not offer.');$('bp').parentNode.hidden=true;
+}else{
+  try{P1=prog(FS1);P2=prog(FS2);vao=gl.createVertexArray();load()}
+  catch(err){busyOn('The GPU shader failed to start: '+String(err.message||err).slice(0,120));$('bp').parentNode.hidden=true}
+}
+}
+</script>
+</body>
+</html>

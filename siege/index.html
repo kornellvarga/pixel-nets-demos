@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Flashlight Siege</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a small top-down survival shooter, played mostly on a phone, tense and readable
+   IDEA a field from above through one day and night; the light is the story
+   PICTURE the live world filling the whole screen: per-pixel nets lit by sun, moon, lamps, fires and a flashlight
+   COLOUR fixed dark ink cards over the game, warm white, tomato accent for the main button
+   TYPE IBM Plex Sans, IBM Plex Mono for the numbers
+   LAYOUT the game fills the screen; a thin HUD on top; a small card in the middle when not playing */
+:root{color-scheme:dark;--ink:#f2ece4;--dim:#bcb3c7;--acc:#ff5a3c;--card:rgba(16,14,20,.88);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+body{color:var(--ink);font:16px/1.45 "IBM Plex Sans",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#cv,#tc{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cv{cursor:crosshair}
+#tc{pointer-events:none}
+.hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) calc(env(safe-area-inset-right,0px) + 10px) 0 calc(env(safe-area-inset-left,0px) + 12px);display:flex;align-items:flex-start;gap:12px;pointer-events:none;font:500 13px/1.35 "IBM Plex Mono",ui-monospace,monospace;text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.6)}
+.hl{display:grid;gap:4px;flex:0 1 230px}
+.hpr{display:flex;align-items:center;gap:8px}
+.hp{flex:1;height:9px;border-radius:5px;background:rgba(0,0,0,.6);overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff3b2f,#ffb03b)}
+.wpn{color:#ffe2b0}
+.hr{margin-left:auto;display:flex;align-items:center;gap:10px}
+.clock{text-align:right}
+#pz{pointer-events:auto;width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(15,14,18,.55);color:#fff;font:600 15px/1 "IBM Plex Sans",sans-serif;cursor:pointer}
+#pz:focus-visible,.go:focus-visible,.alt:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.banner{position:fixed;left:0;right:0;top:36%;text-align:center;padding:0 16px;font-size:clamp(22px,6vw,38px);font-weight:600;text-shadow:0 2px 18px #000,0 0 30px rgba(0,0,0,.8);pointer-events:none;opacity:0;transition:opacity .25s}
+.banner.on{opacity:1}
+.menu{position:fixed;inset:0;display:grid;place-items:center;padding:calc(env(safe-area-inset-top,0px) + 64px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(rgba(0,0,0,.1),rgba(0,0,0,.45));overflow:auto}
+.menu[hidden]{display:none}
+.card{width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.6);display:grid;gap:12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:600;letter-spacing:-.02em}
+.tag{margin:-4px 0 0;color:var(--dim);font-size:15px}
+.stats{display:flex;gap:6px 18px;flex-wrap:wrap}
+.stats div{display:grid}
+.stats b{font:500 21px/1.15 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--dim)}
+.go{font:600 18px/1 "IBM Plex Sans",sans-serif;min-height:56px;border-radius:14px;border:0;background:var(--acc);color:#1a0f0c;cursor:pointer}
+.alt{font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer;margin-top:-4px}
+.alt[hidden]{display:none}
+.how{margin:0;padding:0;list-style:none;display:grid;gap:3px;font-size:14px;color:var(--dim)}
+.how b{color:var(--ink);font-weight:500}
+.ph{display:none}
+body.coarse .ph{display:list-item}
+body.coarse .pc{display:none}
+.note{font-size:12.5px;color:var(--dim);margin:0;border-top:1px solid var(--line);padding-top:10px}
+.load{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));padding:10px 12px;border-radius:10px;background:rgba(15,14,18,.9);border:1px solid var(--line);font-size:14px;width:max-content;max-width:calc(100% - 32px)}
+@media (max-height:520px){.card{gap:8px;padding:14px 16px 12px}.note,.how li:nth-child(n+3){display:none}h1{font-size:26px}.menu{padding-top:12px}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Flashlight Siege, a top-down survival game"></canvas>
+<canvas id="tc" aria-hidden="true"></canvas>
+<div class="hud" id="hud">
+  <div class="hl">
+    <div class="hpr"><span class="hp"><i id="hpi"></i></span><span id="hpv">100</span></div>
+    <div><span id="hsc">0</span> · <span id="hkl">0</span> kills</div>
+    <div class="wpn" id="wp">Pistol</div>
+  </div>
+  <div class="hr"><span class="clock" id="clk">Sunset 18:30</span><button type="button" id="pz" aria-label="Pause">II</button></div>
+</div>
+<div class="banner" id="bn" role="status"></div>
+<div class="menu" id="menu">
+  <div class="card">
+    <h1>Flashlight Siege</h1>
+    <p class="tag" id="tag">The sun is going down. Stay alive.</p>
+    <div class="stats">
+      <div><b id="sc">0</b><span>score</span></div>
+      <div><b id="kl">0</b><span>kills</span></div>
+      <div><b id="tm">0:00</b><span>survived</span></div>
+      <div><b id="bs">0</b><span>best</span></div>
+    </div>
+    <button type="button" class="go" id="go">Play</button>
+    <button type="button" class="alt" id="alt" hidden>Full screen</button>
+    <ul class="how">
+      <li class="ph"><b>Left thumb</b> walks. <b>Right thumb</b> aims and shoots. Anywhere on the screen.</li>
+      <li class="pc"><b>WASD</b> walks. The <b>mouse</b> aims. <b>Hold</b> to shoot.</li>
+      <li><b>Orbs:</b> cyan fires fast, amber spreads, green heals.</li>
+      <li>A day takes five minutes. They swarm at night.</li>
+      <li class="pc"><b>P</b> pause · <b>G</b> bounce light on or off</li>
+    </ul>
+    <p class="note">Every pixel is its own tiny net with hand-written weights. The sun, the moon, lamps, fires and your flashlight all run through them, with live shadows and bounced light. Made by <a href="https://github.com/kornellvarga" style="color:inherit">Kornél Lajos Varga</a>. <a href="../" style="color:inherit">More Pixel Nets demos</a></p>
+  </div>
+</div>
+<div class="load" id="ld">Writing the nets for the field…</div>
+<script>
+{
+const AW=1024,AH=512,NW=39,TILE=256,TN=6,WW=TILE*TN,WH=TILE*TN,DAY=300;
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+const hash=(x,y,s)=>{let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296};
+const vn=(x,y,s)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),a=hash(xi,yi,s),b=hash(xi+1,yi,s),c=hash(xi,yi+1,s),d=hash(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+// Value noise that wraps every p cells, so floor tiles join without a seam.
+const vnp=(x,y,s,p)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),X0=((xi%p)+p)%p,Y0=((yi%p)+p)%p,X1=(X0+1)%p,Y1=(Y0+1)%p,a=hash(X0,Y0,s),b=hash(X1,Y0,s),c=hash(X0,Y1,s),d=hash(X1,Y1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)};
+const mulberry=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296};
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const DIRS=[0,1,2,3,4,5,6,7].map(d=>[Math.cos(d*Math.PI/4),Math.sin(d*Math.PI/4)]);
+const QS=new URLSearchParams(location.search),T0=QS.has('t')?+QS.get('t'):null,FREEZE=QS.has('freeze'),HQ=QS.has('hq');
+// The rules: 1 matte, 2 shiny, 3 metal, 4 leaves (light comes through), 5 glowing, 6 wet (blood and puddles).
+const RULE=[null,
+ {s:.4,kd:1,k1:4,ks1:.05,k2:0,ks2:0,kt:0,amb:.1,tint:0,env:0,emit:0},
+ {s:.25,kd:.85,k1:8,ks1:.12,k2:60,ks2:1.4,kt:0,amb:.08,tint:0,env:0,emit:0},
+ {s:.2,kd:.06,k1:5,ks1:.8,k2:30,ks2:1.6,kt:0,amb:0,tint:1,env:1,emit:0},
+ {s:.5,kd:.5,k1:6,ks1:.1,k2:80,ks2:1.2,kt:1.6,amb:.12,tint:0,env:0,emit:0},
+ {s:.4,kd:.3,k1:0,ks1:0,k2:0,ks2:0,kt:0,amb:.05,tint:0,env:0,emit:1.1},
+ {s:.3,kd:.6,k1:10,ks1:.2,k2:90,ks2:1.4,kt:0,amb:.06,tint:0,env:0,emit:0}];
+
+// ---------- baking: every object pixel gets its 39 weights from the rules ----------
+let R=0,S=1,z,alb,mat,thin,nrm,ao,hor;
+const tmp=new Float32Array(NW);
+function makeObj(n,slot=null){const P=n*n;return {n,S:n/128,slot,maxz:0,z:new Float32Array(P),alb:new Float32Array(P*3),mat:new Uint8Array(P),thin:new Float32Array(P),nrm:new Float32Array(P*3),ao:new Float32Array(P),hor:new Float32Array(P*8)}}
+function use(o){R=o.n;S=o.S;z=o.z;alb=o.alb;mat=o.mat;thin=o.thin;nrm=o.nrm;ao=o.ao;hor=o.hor}
+function set(i,h,c,m,t){z[i]=h*S;alb[i*3]=c[0];alb[i*3+1]=c[1];alb[i*3+2]=c[2];mat[i]=m;thin[i]=t||0}
+function setz(i,h,c,m,t){z[i]=h;alb[i*3]=c[0];alb[i*3+1]=c[1];alb[i*3+2]=c[2];mat[i]=m;thin[i]=t||0}
+function each(fn){for(let y=0;y<R;y++)for(let x=0;x<R;x++)fn(y*R+x,(x+.5)/S,(y+.5)/S)}
+function boxBlur(a,n,r){
+  const W1=n+1,sat=new Float64Array(W1*W1);
+  for(let y=0;y<n;y++){let row=0;for(let x=0;x<n;x++){row+=a[y*n+x];sat[(y+1)*W1+x+1]=sat[y*W1+x+1]+row}}
+  const o=new Float32Array(n*n),k=(2*r+1)**2;
+  for(let y=0;y<n;y++){const y0=Math.max(0,y-r),y1=Math.min(n,y+r+1);for(let x=0;x<n;x++){const x0=Math.max(0,x-r),x1=Math.min(n,x+r+1);o[y*n+x]=(sat[y1*W1+x1]-sat[y0*W1+x1]-sat[y1*W1+x0]+sat[y0*W1+x0])/k}}
+  return o;
+}
+// Floor tiles: six kinds, baked with a border so the shading near the edges is right, then cut to 256. No two neighbours are the same kind.
+const PAD=24,PN=TILE+2*PAD;
+const TV=[{st:.74,gr:.64,wet:0},{st:.70,gr:.69,wet:1},{st:.79,gr:.57,wet:0},{st:.76,gr:.61,wet:1},{st:.72,gr:.66,wet:0},{st:.78,gr:.68,wet:1}];
+async function tileGen(v){
+  const o=makeObj(PN),T=TV[v],sv=100*(v+1);use(o);
+  // near the edges every tile shows the same wrapped base field, so any tile joins any other; inside, its own field takes over
+  const fld=(x,y,m,k,s)=>{const b=vnp(x*k/256,y*k/256,s,k);return m>0?b+(vnp(x*k/256+.37,y*k/256+.61,s+sv,k)-b)*m:b};
+  for(let py=0;py<PN;py++){
+    for(let px=0;px<PN;px++){
+      const x=px-PAD+.5,y=py-PAD+.5,i=py*PN+px,e=Math.min(x,y,TILE-x,TILE-y),q=clamp((e-4)/28,0,1),m=q*q*(3-2*q);
+      const n1=fld(x,y,m,5,61),n2=fld(x,y,m,22,62),n3=fld(x,y,m,83,63),sS=fld(x,y,m,13,64),sG=fld(x,y,m,8,65);
+      let h=(.4+.5*n2+.25*n3)*4,c,mt=1,k;
+      if(sS>T.st){k=.8+.4*n1;h+=(1.1+.3*n3)*4;c=[.36*k,.35*k,.35*k]}
+      else if(sG>T.gr){k=.7+.5*n1;h+=1.4*fld(x,y,m,141,66);c=[.17*k,.27*k,.1*k]}
+      else{k=.75+.5*n1;c=[.36*k,.27*k,.18*k];
+        if(T.wet&&m>.5){const pd=vnp(x*11/256,y*11/256,67+sv,11);if(pd>.7){const w=clamp((pd-.7)*14,0,1)*m;h=h*(1-w)+.5*w;c=c.map((u,j)=>u*(1-w)+[.3,.34,.42][j]*w);if(w>.45)mt=3}}}
+      setz(i,h,c,mt);
+    }
+    if(py%48===47){await pause();use(o)}
+  }
+  return o;
+}
+function cropTile(src,dst){
+  for(let y=0;y<TILE;y++)for(let x=0;x<TILE;x++){
+    const a=(y+PAD)*PN+x+PAD,b=y*TILE+x;dst.z[b]=src.z[a];dst.mat[b]=src.mat[a];dst.thin[b]=src.thin[a];dst.ao[b]=src.ao[a];
+    for(let c=0;c<3;c++){dst.alb[b*3+c]=src.alb[a*3+c];dst.nrm[b*3+c]=src.nrm[a*3+c]}
+    for(let c=0;c<8;c++)dst.hor[b*8+c]=src.hor[a*8+c];
+  }
+  dst.maxz=src.maxz;
+}
+function crateGen(){
+  each((i,X,Y)=>{
+    const ax=Math.abs(X-64),ay=Math.abs(Y-64),m=Math.max(ax,ay);if(m>56)return;
+    const edge=clamp((56-m)/4,0,1),plank=Math.abs(((Y+200)%19)-9.5)<.9,corner=ax>46&&ay>46;
+    if(corner){set(i,60*edge+2,[.42,.43,.46],3);return}
+    const k=.85+.3*vn(X*.1,Y*.6,71);
+    set(i,58*edge+(plank?-1.2:0)+.4*vn(X*.3,Y*2,72),plank?[.3,.2,.1]:[.58*k,.4*k,.21*k],1);
+  });
+}
+function barrelGen(){
+  each((i,X,Y)=>{
+    const r=Math.hypot(X-64,Y-64);if(r>56)return;
+    if(r>50){set(i,52+3*Math.cos((r-53)*.8),[.35,.36,.38],3);return}
+    if(Math.abs(r-34)<2.2){set(i,48,[.32,.08,.06],2);return}
+    if(Math.hypot(X-80,Y-50)<6){set(i,52,[.4,.4,.42],3);return}
+    set(i,50+.6*vn(X*.2,Y*.2,73),[.62,.14,.1],2);
+  });
+}
+function orbGen(col){return ()=>each((i,X,Y)=>{const r=Math.hypot(X-64,Y-64);if(r>50)return;set(i,30*Math.sqrt(1-(r/50)**2),col,5)})}
+function playerGen(f){return ()=>{
+  const st=Math.sin(f*Math.PI/2)*14;
+  each((i,X,Y)=>{
+    let h=-1,c,m=1;
+    for(const [fx,fy] of [[50,64-st],[78,64+st]])if(((X-fx)/9)**2+((Y-fy)/14)**2<1){h=6;c=[.13,.11,.1];m=1}
+    const b=((X-64)/36)**2+((Y-68)/22)**2;if(b<1){h=Math.max(h,22*Math.sqrt(1-b));c=[.3,.37,.21];m=1}
+    if(segd(X,Y,74,58,74,6)<4){h=26;c=[.18,.18,.2];m=3}
+    if(Math.hypot(X-74,Y-52)<7||Math.hypot(X-58,Y-50)<6){h=Math.max(h,24);c=[.72,.53,.4];m=1}
+    if(Math.hypot(X-74,Y-7)<4){h=27;c=[1,.95,.8];m=5}
+    const hd=Math.hypot(X-62,Y-66);if(hd<15){h=24+10*Math.sqrt(1-(hd/15)**2);c=[.24,.29,.19];m=2}
+    if(h>=0)set(i,h,c,m);
+  });
+}}
+function crawlerGen(f){return ()=>{
+  each((i,X,Y)=>{
+    let h=-1,c,m=2;
+    for(let s=-1;s<=1;s+=2)for(let k=0;k<3;k++){const sw=Math.sin(f*Math.PI/2+k*2.1+(s>0?Math.PI:0))*9,ax=64+s*16,ay=58+k*16,bx=64+s*56,by=46+k*20+sw;if(segd(X,Y,ax,ay,bx,by)<3.4){h=8;c=[.1,.07,.09];m=2}}
+    const b=((X-64)/24)**2+((Y-74)/34)**2;if(b<1){h=Math.max(h,24*Math.sqrt(1-b)+(Math.abs(X-64)<2?2:0));c=[.2,.1,.22];m=2}
+    const hb=((X-64)/17)**2+((Y-34)/15)**2;if(hb<1){h=Math.max(h,18*Math.sqrt(1-hb));c=[.16,.08,.17];m=2}
+    if(segd(X,Y,56,22,52,8)<2.5||segd(X,Y,72,22,76,8)<2.5){h=12;c=[.5,.45,.35];m=2}
+    if(Math.hypot(X-57,Y-30)<4.5||Math.hypot(X-71,Y-30)<4.5){h=21;c=[1,.12,.08];m=5}
+    if(h>=0)set(i,h,c,m);
+  });
+}}
+function bruteGen(f){return ()=>{
+  const sw=f?10:-10;
+  each((i,X,Y)=>{
+    let h=-1,c,m=1;
+    for(const s of [-1,1]){const cx=64+s*44,cy=44+s*sw;if(Math.hypot(X-cx,Y-cy)<14){h=22;c=[.52,.3,.26];m=1}if(segd(X,Y,cx,cy-10,cx+s*4,cy-24)<3){h=24;c=[.86,.8,.66];m=2}}
+    const b=Math.hypot(X-64,(Y-70)*1.1);if(b<48){h=Math.max(h,36*Math.sqrt(1-(b/48)**2));c=[.46,.24,.22].map(v=>v*(.85+.3*vn(X*.2,Y*.2,81)));m=1}
+    for(let k=0;k<4;k++)if(Math.hypot(X-64,Y-(56+k*14))<5){h=Math.max(h,40);c=[.88,.82,.7];m=2}
+    const hd=Math.hypot(X-64,Y-26);if(hd<18){h=Math.max(h,30*Math.sqrt(1-(hd/18)**2));c=[.42,.22,.2];m=1}
+    if(Math.hypot(X-57,Y-18)<4||Math.hypot(X-71,Y-18)<4){h=30;c=[1,.8,.15];m=5}
+    if(h>=0)set(i,h,c,m);
+  });
+}}
+// A street lamp seen from above: glowing bulb in a metal shade on a small base plate. Its light sits 66 px up.
+function lampGen(){each((i,X,Y)=>{const r=Math.hypot(X-64,Y-64);
+  if(r<20){set(i,30+5*Math.sqrt(1-(r/20)**2),[1,.86,.6],5);return}
+  if(r<34){set(i,24+6*(1-(r-20)/14),[.2,.21,.23],3);return}
+  if(r<44)set(i,3+2*Math.cos((r-39)*.3),[.28,.28,.3],3);
+})}
+// A campfire: a ring of stones, crossed logs, glowing embers in the middle.
+function fireGen(){each((i,X,Y)=>{const r=Math.hypot(X-64,Y-64);let h=-1,c,m=1;
+  if(r<40){h=3;c=[.13,.12,.11]}
+  for(let k=0;k<9;k++){const a=k/9*6.283+.3,sx=64+Math.cos(a)*46,sy=64+Math.sin(a)*46,q=Math.hypot(X-sx,Y-sy)/(9+2*hash(k,1,5));if(q<1){h=Math.max(h,16*Math.sqrt(1-q*q)+2*vn(X*.5,Y*.5,7));const g=.8+.3*hash(k,2,5);c=[.4*g,.38*g,.36*g];m=1}}
+  for(let k=0;k<4;k++){const a=k/4*6.283+.7;if(segd(X,Y,64+Math.cos(a)*6,64+Math.sin(a)*6,64+Math.cos(a)*34,64+Math.sin(a)*34)<5){h=Math.max(h,9+.5*vn(X,Y,9));c=r<19?[.07,.05,.04]:[.3,.18,.09];m=1}}
+  if(r<20){const e=vn(X*.4,Y*.4,11);if(e>.35||r<9){h=Math.max(h,4+2*e);c=e>.62?[1,.75,.25]:[1,.3,.06];m=5}}
+  if(h>=0)set(i,h,c,m);
+})}
+// Glowing mushrooms: domed caps that give their own light, a few pale shiny spots.
+function mushGen(col,sd){return ()=>each((i,X,Y)=>{let h=-1,c,m=5;
+  for(let k=0;k<7;k++){const cx=64+(hash(k,1,sd)-.5)*70,cy=64+(hash(k,2,sd)-.5)*70,rr=8+7*hash(k,3,sd),q=Math.hypot(X-cx,Y-cy)/rr;
+    if(q<1){const hh=(14+10*hash(k,4,sd))*Math.sqrt(1-q*q)+4;if(hh>h){h=hh;const spot=vn(X*.6,Y*.6,sd)>.72;c=spot?[.9,.95,1]:col.map(v=>v*(.75+.35*(1-q)));m=spot?2:5}}}
+  if(h>=0)set(i,h,c,m);
+})}
+// Crystals: six-sided points with flat faces (metal rule, so the faces flash), and a glowing core.
+function crystalGen(){each((i,X,Y)=>{let h=-1,c,m=3;
+  for(const [cx,cy,rr,H] of [[60,66,26,120],[86,48,15,70],[40,44,13,60],[84,88,12,50]]){
+    const dx=X-cx,dy=Y-cy;let hd=0;for(let k=0;k<6;k++){const a=k*1.0472+.3;hd=Math.max(hd,dx*Math.cos(a)+dy*Math.sin(a))}
+    const q=hd/rr;if(q<1){const hh=H*(1-q)+2;if(hh>h){h=hh;c=q<.22?[.85,.6,1]:[.42,.24,.7];m=q<.22?5:3}}}
+  if(h>=0)set(i,h,c,m);
+})}
+// Bushes: leaves, so light from behind shines through them.
+function bushGen(sd,tint){return ()=>each((i,X,Y)=>{let h=-1;
+  for(let k=0;k<8;k++){const a=k/8*6.283+hash(k,1,sd),d=k?22+10*hash(k,2,sd):0,cx=64+Math.cos(a)*d,cy=64+Math.sin(a)*d,rr=(k?18:26)+6*hash(k,3,sd),q=Math.hypot(X-cx,Y-cy)/rr;if(q<1)h=Math.max(h,(k?30:40)*Math.sqrt(1-q*q))}
+  if(h<0)return;const lf=vn(X*.5,Y*.5,sd),k=.7+.5*lf;h+=4*lf+2*vn(X*1.4,Y*1.4,sd+1);
+  set(i,h,[tint[0]*k,tint[1]*k,tint[2]*k],4,.22);
+})}
+// Blood: its own little wet objects, laid over whatever floor is under them.
+function bloodGen(sd){return ()=>each((i,X,Y)=>{const dx=X-64,dy=Y-64,an=Math.atan2(dy,dx),rr=38*(.75+.45*vn(Math.cos(an)*2+5,Math.sin(an)*2+5,sd));let q=Math.hypot(dx,dy)/rr;
+  for(let k=0;k<6;k++){const a=hash(k,1,sd)*6.283,d=44+14*hash(k,2,sd),r2=3+5*hash(k,3,sd);q=Math.min(q,Math.hypot(X-64-Math.cos(a)*d,Y-64-Math.sin(a)*d)/r2)}
+  if(q>=1)return;const k=.8+.3*vn(X*.3,Y*.3,sd+3);setz(i,.35+.9*Math.sqrt(1-q*q),[.34*k,.02*k,.03*k],6);
+})}
+async function geom(o){
+  use(o);
+  const Z=(x,y)=>x<0||y<0||x>=R||y>=R?0:z[y*R+x];
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=y*R+x;if(!mat[i])continue;const nx=-(Z(x+1,y)-Z(x-1,y))/2,ny=-(Z(x,y+1)-Z(x,y-1))/2,l=Math.hypot(nx,ny,1);nrm[i*3]=nx/l;nrm[i*3+1]=ny/l;nrm[i*3+2]=1/l}
+  const avg=boxBlur(z,R,Math.max(2,Math.round(2*S)));
+  for(let i=0;i<R*R;i++)if(mat[i])ao[i]=clamp(1-.16*Math.max(0,avg[i]-z[i])/S,.55,1);
+  const T=[];for(let t=1;t<=24*S;t=Math.max(t*1.35,t+1)){const v=Math.round(t);if(!T.includes(v))T.push(v)}
+  const OFF=DIRS.map(([cx,cy])=>T.flatMap(t=>[Math.round(cx*t),Math.round(cy*t),t]));
+  for(let y0=0;y0<R;y0+=64){
+    use(o);
+    for(let y=y0;y<Math.min(R,y0+64);y++)for(let x=0;x<R;x++){const i=y*R+x;if(!mat[i])continue;const zi=z[i];for(let d=0;d<8;d++){let m=-1;const of=OFF[d];for(let k=0;k<of.length;k+=3){const xx=x+of[k],yy=y+of[k+1];if(xx<0||yy<0||xx>=R||yy>=R)break;const sl=(z[yy*R+xx]-zi)/of[k+2];if(sl>m)m=sl}hor[i*8+d]=m}}
+    await pause();
+  }
+  use(o);let mz=0;for(let i=0;i<R*R;i++)if(mat[i]&&z[i]>mz)mz=z[i];o.maxz=mz;
+}
+function buildPixel(i,w){
+  w.fill(0);
+  const Q=RULE[mat[i]],nx=nrm[i*3],ny=nrm[i*3+1],nz=nrm[i*3+2],rx=2*nz*nx,ry=2*nz*ny,rz=2*nz*nz-1;
+  const A=[lin(alb[i*3]),lin(alb[i*3+1]),lin(alb[i*3+2])],mx=Math.max(A[0],A[1],A[2])||1;
+  const sp=Q.tint?A:[1,1,1],tk=thin[i]||clamp(1-z[i]/(14*S),.2,.9),env=clamp(.5-.5*ry,0,1),o=ao[i];
+  w[0]=(1-Q.s)*nx;w[1]=(1-Q.s)*ny;w[2]=(1-Q.s)*nz;w[3]=Q.s;
+  if(Q.k1){w[4]=Q.k1*rx;w[5]=Q.k1*ry;w[6]=Q.k1*rz;w[7]=1-Q.k1}
+  if(Q.k2){w[8]=Q.k2*rx;w[9]=Q.k2*ry;w[10]=Q.k2*rz;w[11]=1-Q.k2}
+  if(Q.kt){w[12]=-nx;w[13]=-ny;w[14]=-nz}
+  for(let c=0;c<3;c++){const q=16+c*4,st=A[c]/mx;w[q]=A[c]*Q.kd*o;w[q+1]=sp[c]*Q.ks1;w[q+2]=sp[c]*Q.ks2;w[q+3]=st*st*Q.kt*tk;w[28+c]=A[c]*(Q.amb*o+(Q.env?(.05+.4*env*env)*o:0)+Q.emit)}
+  for(let d=0;d<8;d++)w[31+d]=hor[i*8+d];
+}
+
+// ---------- GPU ----------
+const cv=$('cv'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+const VSF=`#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const VSQ=`#version 300 es
+uniform vec4 RECT;uniform vec2 VP;
+void main(){int i=gl_VertexID;vec2 c=vec2(float(i==1||i==2||i==4),float(i==2||i==4||i==5));gl_Position=vec4((RECT.xy+c*RECT.zw)/VP*2.-1.,0.,1.);}`;
+// Scene map: which object pixel sits here and how high; and that instance's turn, hit flash and glow.
+// Blood is "draped": its height is added to the floor tile's height under it.
+const FSG=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;
+uniform sampler2DArray B;uniform vec2 CEN;uniform float N;uniform vec2 CS;uniform ivec2 SLOT;uniform float LIFT;uniform vec2 FX;uniform int DRAPE;uniform vec2 CAM;uniform ivec3 TS[${TN*TN}];
+layout(location=0) out uvec4 o;layout(location=1) out vec4 ox;
+const vec2 RT[4]=vec2[4](vec2(1.,0.),vec2(0.,1.),vec2(-1.,0.),vec2(0.,-1.));
+void main(){
+  vec2 d=gl_FragCoord.xy-CEN,l=vec2(CS.x*d.x+CS.y*d.y,-CS.y*d.x+CS.x*d.y)+N*.5;
+  if(l.x<0.||l.y<0.||l.x>=N||l.y>=N)discard;
+  ivec2 ap=SLOT+ivec2(l);float zl=texelFetch(B,ivec3(ap,3),0).a;if(zl<-.5)discard;
+  if(DRAPE==1){
+    vec2 w=gl_FragCoord.xy+CAM;ivec2 ti=clamp(ivec2(floor(w/${TILE}.)),ivec2(0),ivec2(${TN-1}));ivec3 t=TS[ti.y*${TN}+ti.x];vec2 c=RT[t.z],e=w-(vec2(ti)*${TILE}.+${TILE/2}.);
+    ivec2 tp=t.xy+clamp(ivec2(vec2(c.x*e.x+c.y*e.y,-c.y*e.x+c.x*e.y)+${TILE/2}.),ivec2(0),ivec2(${TILE-1}));
+    zl+=max(0.,texelFetch(B,ivec3(tp,3),0).a);
+  }
+  o=uvec4(1u,uint(ap.x),uint(ap.y),uint(max(0.,(zl+LIFT)*64.)));ox=vec4(CS*.5+.5,FX.x,FX.y*.25);
+}`;
+// Each pixel runs its net for the sun or moon, the sky, the flashlight, lamps and fires (with live shadows), and small lights.
+const FSL=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler2D;
+uniform usampler2D G;uniform sampler2D GX;uniform sampler2DArray A;uniform sampler2DArray B;uniform vec2 VS;
+uniform vec3 KD;uniform vec3 KC;uniform int KS;uniform vec3 AMB;uniform float HZ;
+uniform vec4 SP;uniform vec4 SD;uniform vec3 SC;uniform vec4 MZ;uniform vec3 MZC;uniform int MZS;
+uniform vec4 SL[4];uniform vec4 SLC[4];uniform int NSL;uniform int NSS;
+uniform float MAXH;uniform vec4 BL[48];uniform vec3 BC[48];uniform int NB;
+layout(location=0) out vec4 oD;layout(location=1) out vec4 oS;
+vec4 w0,w1,w2,w3,rr,gg,bb;vec4 h0,h1;float zz;vec2 pc,cs;
+vec3 loc(vec3 d){return vec3(cs.x*d.x+cs.y*d.y,-cs.y*d.x+cs.x*d.y,d.z);}
+float hz(int i){return i<4?h0[i]:h1[i-4];}
+float selfGate(vec3 d){float pl=length(d.xy);if(pl<.5)return 1.;float a=atan(d.y,d.x)/.78539816;if(a<0.)a+=8.;int i0=int(floor(a))%8;return clamp(.5+(d.z/pl-mix(hz(i0),hz((i0+1)%8),fract(a)))*3.,0.,1.);}
+float occ(vec2 q,float ray,float s){float hq=float(texelFetch(G,ivec2(q),0).w)/64.;return clamp(.5+(ray+.8+s*.01-hq)/(1.+s*.05),0.,1.);}
+bool outside(vec2 q){return q.x<0.||q.y<0.||q.x>=VS.x||q.y>=VS.y;}
+float liveGate(vec3 L,int n,float inner){
+  vec2 dxy=L.xy-pc;float dist=length(dxy);if(L.z<=zz)return 0.;if(dist<1.)return 1.;
+  float tMax=min(1.,(MAXH-zz)/(L.z-zz));if(tMax<=0.)return 1.;float g=1.;
+  for(int k=1;k<=40;k++){if(k>n)break;float t=tMax*float(k)/float(n),s=dist*t;if(s<2.5||dist-s<inner)continue;vec2 q=pc+dxy*t;if(outside(q))break;g=min(g,occ(q,zz+(L.z-zz)*t,s));}
+  return g;
+}
+float sunGate(int n){
+  float hl=length(KD.xy);if(hl<1e-3)return 1.;
+  float reach=min(120.,(MAXH-zz)*hl/max(KD.z,.02));if(reach<2.5)return 1.;
+  vec2 dir=KD.xy/hl;float rise=KD.z/hl,g=1.;
+  for(int k=1;k<=32;k++){if(k>n)break;float s=reach*float(k)/float(n);if(s<2.5)continue;vec2 q=pc+dir*s;if(outside(q))break;g=min(g,occ(q,zz+rise*s,s));}
+  return g;
+}
+void fire(vec3 d,float g,vec3 k,inout vec3 dif,inout vec3 all){
+  vec4 x=vec4(loc(d)*inversesqrt(max(dot(d,d),1e-6)),1.);
+  vec4 a=max(vec4(dot(w0,x),dot(w1,x),dot(w2,x),dot(w3,x)),0.);a*=a;a.xyz*=g;
+  dif+=k*vec3(rr.x,gg.x,bb.x)*a.x;all+=k*vec3(dot(rr,a),dot(gg,a),dot(bb,a));
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);uvec4 g=texelFetch(G,p,0);
+  if(g.x==0u){oD=vec4(0.,0.,0.,1.);oS=vec4(0.);return;}
+  vec4 gx=texelFetch(GX,p,0);ivec2 ap=ivec2(g.yz);zz=float(g.w)/64.;pc=vec2(p)+.5;cs=normalize(gx.xy*2.-1.);
+  w0=texelFetch(A,ivec3(ap,0),0);w1=texelFetch(A,ivec3(ap,1),0);w2=texelFetch(A,ivec3(ap,2),0);w3=texelFetch(A,ivec3(ap,3),0);
+  rr=texelFetch(B,ivec3(ap,0),0);gg=texelFetch(B,ivec3(ap,1),0);bb=texelFetch(B,ivec3(ap,2),0);
+  vec4 b3=texelFetch(B,ivec3(ap,3),0);h0=texelFetch(B,ivec3(ap,4),0);h1=texelFetch(B,ivec3(ap,5),0);
+  vec3 base=b3.rgb*AMB+texelFetch(B,ivec3(ap,6),0).rgb*gx.w*4.+gx.z*vec3(1.,.4,.35),dif=base,all=base,haze=vec3(0.);
+  if(KC.r+KC.g+KC.b>0.){float gt=selfGate(loc(KD));if(KS>0&&gt>0.)gt=min(gt,sunGate(KS));fire(KD,gt,KC,dif,all);}
+  if(SP.w>0.){
+    vec3 d=vec3(SP.xy-pc,SP.z-zz);float dist=length(d.xy);
+    float cone=dist<1.?1.:smoothstep(SD.w,SD.z,dot(-d.xy/dist,SD.xy));cone=max(cone,.35*(1.-smoothstep(10.,34.,dist)));
+    if(cone>0.){float gt=min(selfGate(loc(d)),liveGate(SP.xyz,40,0.));fire(d,gt,SC*SP.w*cone*(2.5/(1.+dot(d,d)/90000.)),dif,all);haze+=SC*SP.w*cone*gt*.06*HZ/(1.+dist/80.);}
+  }
+  if(MZ.w>0.){
+    vec3 d=vec3(MZ.xy-pc,MZ.z-zz);float r=length(d.xy);
+    if(r<170.){float gt=selfGate(loc(d));if(MZS==1&&gt>0.)gt=min(gt,liveGate(MZ.xyz,24,0.));float f=1.-r/170.;fire(d,gt,MZC*MZ.w*f*f,dif,all);haze+=MZC*MZ.w*f*f*gt*.04;}
+  }
+  for(int j=0;j<4;j++){
+    if(j>=NSL)break;
+    vec4 L=SL[j];vec3 d=vec3(L.xy-pc,L.z-zz);float r=length(d.xy);if(r>L.w)continue;if(r<SLC[j].w&&zz>8.)continue;
+    float f=1.-r/L.w,gt=r<SLC[j].w+4.?1.:selfGate(loc(d));if(j<NSS&&gt>0.)gt=min(gt,liveGate(L.xyz,24,SLC[j].w+2.));
+    fire(d,gt,SLC[j].rgb*f*f,dif,all);haze+=SLC[j].rgb*f*f*f*gt*.025*HZ;
+  }
+  for(int j=0;j<48;j++){
+    if(j>=NB)break;
+    vec4 b=BL[j];vec2 dxy=b.xy-pc;float r2=dot(dxy,dxy);if(r2>b.w*b.w)continue;
+    vec3 d=vec3(dxy,b.z-zz);if(d.z<=0.)continue;
+    float f=1.-sqrt(r2)/b.w;fire(d,selfGate(loc(d)),BC[j]*f*f,dif,all);
+  }
+  oD=vec4(sqrt(clamp((all+haze)/4.,0.,1.)),1.);
+  oS=vec4(min(dif*.5,vec3(1.)),clamp(zz/64.,0.,1.));
+}`;
+// Bounced light: each pixel looks in 8 directions at 4 distances on a blurred copy of the lit ground.
+// Glowing things are part of that copy, so lamps, fires and mushrooms light their surroundings a second time.
+const FSF=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler2D;
+uniform usampler2D G;uniform sampler2D GX;uniform sampler2DArray A;uniform sampler2DArray B;uniform sampler2D D;uniform sampler2D LS;uniform float BS;uniform vec2 VS;
+out vec4 o;
+const float DS[4]=float[4](4.,10.,24.,56.);const float WJ[4]=float[4](.35,.3,.22,.13);
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=texelFetch(D,p,0).rgb;c=c*c*4.;uvec4 g=texelFetch(G,p,0);
+  if(g.x!=0u&&BS>0.){
+    vec4 gx=texelFetch(GX,p,0);vec2 cs=normalize(gx.xy*2.-1.);ivec2 ap=ivec2(g.yz);float zz=float(g.w)/64.;
+    vec3 nl=normalize(texelFetch(A,ivec3(ap,0),0).xyz+vec3(0.,0.,1e-4)),n=vec3(cs.x*nl.x-cs.y*nl.y,cs.y*nl.x+cs.x*nl.y,nl.z);
+    vec3 alb=vec3(texelFetch(B,ivec3(ap,0),0).x,texelFetch(B,ivec3(ap,1),0).x,texelFetch(B,ivec3(ap,2),0).x);
+    vec2 pc=vec2(p)+.5;vec3 ind=vec3(0.);
+    for(int k=0;k<8;k++){float an=float(k)*.785398+.3927;vec2 dir=vec2(cos(an),sin(an));
+      for(int j=0;j<4;j++){float d=DS[j];vec4 s=textureLod(LS,(pc+dir*d)/VS,log2(d)-.3);vec3 v=normalize(vec3(dir*d,s.a*64.-zz-.5));ind+=s.rgb*2.*WJ[j]*(.3+.7*max(0.,dot(n,v)));}}
+    c+=alb*ind*BS*.85;
+  }
+  o=vec4(pow(1.-exp(-1.25*max(c,0.)),vec3(1./2.2)),1.);
+}`;
+const VSP=`#version 300 es
+layout(location=0) in vec2 P;layout(location=1) in float SZ;layout(location=2) in vec3 COL;
+uniform vec2 VP;out vec3 vc;
+void main(){gl_Position=vec4(P/VP*2.-1.,0.,1.);gl_PointSize=SZ;vc=COL;}`;
+const FSP=`#version 300 es
+precision mediump float;in vec3 vc;out vec4 o;
+void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float core=smoothstep(.3,0.,r);o=vec4(vc*(1.-r)*(1.-r)+vec3(core)*min(1.,length(vc)),1.);}`;
+// To the screen: bloom from the blurred lights, vignette and cool shadows (stronger at night), film grain, shake.
+const FSS=`#version 300 es
+precision highp float;uniform sampler2D F;uniform sampler2D D;uniform vec2 V;uniform vec2 SH;uniform float T;uniform float BLM;uniform float NI;out vec4 o;
+float h(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
+void main(){
+  vec2 uv=vec2(gl_FragCoord.x/V.x,1.-gl_FragCoord.y/V.y)+SH;
+  vec3 col=texture(F,uv).rgb,bl=vec3(0.);
+  for(int l=2;l<6;l++){vec3 s=textureLod(D,uv,float(l)).rgb;s=s*s*4.;bl+=max(s-.45,0.)*(.55-.1*float(l-2));}
+  col+=bl*BLM;
+  col*=mix(.42+.4*(1.-NI),1.,smoothstep(.95,.3,length(uv-.5)*1.25));
+  float lum=dot(col,vec3(.299,.587,.114));col=mix(col,col*vec3(.85,.94,1.14),.35*NI*(1.-lum));
+  col+=(h(gl_FragCoord.xy+T)-.5)*.03;
+  o=vec4(col,1.);
+}`;
+let PG,PL,PF,PP,PS,vao,pvao,pbuf,texA,texB,TG=[],texG,texGX,texD,texLS,texF,fbG,fbL,fbDP,fbF,RW=0,RH=0,lastW=0,lastH=0;
+function prog(vs,fs){
+  const p=gl.createProgram();
+  for(const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}
+  return {p,u};
+}
+function tex2(fmt,f,lv=1){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,lv,fmt,RW,RH);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,lv>1?gl.LINEAR_MIPMAP_LINEAR:f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);TG.push(t);return t}
+function fb(list){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);list.forEach((t,k)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+k,gl.TEXTURE_2D,t,0));gl.drawBuffers(list.map((_,k)=>gl.COLOR_ATTACHMENT0+k));gl.bindFramebuffer(gl.FRAMEBUFFER,null);TG.push(f);return f}
+// The game always renders one world pixel per render pixel; the render size follows the screen shape, within a pixel budget.
+const BUDGET=400000;
+function resize(){
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),dpr=Math.min(2,window.devicePixelRatio||1);
+  const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}
+  if(w===lastW&&h===lastH)return;lastW=w;lastH=h;
+  const k=Math.min(1,Math.sqrt(BUDGET/(w*h)));RW=Math.max(64,Math.round(w*k));RH=Math.max(64,Math.round(h*k));
+  for(const t of TG)(gl.isFramebuffer(t)?gl.deleteFramebuffer(t):gl.deleteTexture(t));TG=[];
+  const lv=Math.floor(Math.log2(Math.max(RW,RH)))+1;
+  texG=tex2(gl.RGBA16UI,gl.NEAREST);texGX=tex2(gl.RGBA8,gl.NEAREST);texF=tex2(gl.RGBA8,gl.LINEAR);texD=tex2(gl.RGBA8,gl.LINEAR,lv);texLS=tex2(gl.RGBA8,gl.LINEAR,lv);
+  fbG=fb([texG,texGX]);fbL=fb([texD,texLS]);fbDP=fb([texD]);fbF=fb([texF]);
+}
+function setupGPU(){
+  PG=prog(VSQ,FSG);PL=prog(VSF,FSL);PF=prog(VSF,FSF);PP=prog(VSP,FSP);PS=prog(VSF,FSS);vao=gl.createVertexArray();
+  const arr=(fmt,layers)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,fmt,AW,AH,layers);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t};
+  texA=arr(gl.RGBA32F,4);texB=arr(gl.RGBA16F,7);
+  pvao=gl.createVertexArray();gl.bindVertexArray(pvao);pbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,24,8);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,24,12);
+  gl.bindVertexArray(null);
+  resize();
+}
+function uploadRect(o,x0,y0,w,h){
+  use(o);const P=w*h,bA=new Float32Array(P*16),bB=new Float32Array(P*28);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+    const i=(y0+yy)*R+x0+xx,k=yy*w+xx;
+    if(!mat[i]){bB[(3*P+k)*4+3]=-1;continue}
+    buildPixel(i,tmp);
+    for(let l=0;l<4;l++)for(let c=0;c<4;c++)bA[(l*P+k)*4+c]=tmp[l*4+c];
+    for(let l=0;l<3;l++)for(let c=0;c<4;c++)bB[(l*P+k)*4+c]=tmp[16+l*4+c];
+    const em=RULE[mat[i]].emit;for(let c=0;c<3;c++){const e=lin(alb[i*3+c])*em;bB[(3*P+k)*4+c]=tmp[28+c]-e;bB[(6*P+k)*4+c]=e}
+    bB[(3*P+k)*4+3]=z[i];for(let c=0;c<8;c++)bB[((4+(c>>2))*P+k)*4+(c&3)]=tmp[31+c];
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);for(let l=0;l<4;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,o.slot[0]+x0,o.slot[1]+y0,l,w,h,1,gl.RGBA,gl.FLOAT,bA.subarray(l*P*4,(l+1)*P*4));
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);for(let l=0;l<7;l++)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,o.slot[0]+x0,o.slot[1]+y0,l,w,h,1,gl.RGBA,gl.FLOAT,bB.subarray(l*P*4,(l+1)*P*4));
+}
+
+// ---------- objects ----------
+const tileO=[0,1,2,3,4,5].map(v=>makeObj(TILE,[(v%3)*TILE,Math.floor(v/3)*TILE]));
+const SPR=[],spr=n=>{const o=makeObj(n);SPR.push(o);return o};
+const playerF=[0,1,2,3].map(()=>spr(40)),crawlF=[0,1,2,3].map(()=>spr(40)),bruteF=[0,1].map(()=>spr(64));
+const crateO=spr(48),barrelO=spr(40),orbO=[[.3,.9,1],[1,.7,.2],[.4,1,.35]].map(c=>({o:spr(24),c}));
+const lampO=spr(48),fireO=spr(48),crystalO=spr(40);
+const mushO=[[.25,.85,1],[.8,.45,1]].map(c=>({o:spr(40),c}));
+const bushO=[[.16,.34,.1],[.21,.29,.08]].map(c=>({o:spr(56),c}));
+const bloodS=[0,1,2,3].map(()=>spr(24)),bloodM=[0,1,2].map(()=>spr(40)),bloodL=[0,1].map(()=>spr(64));
+// Sprites share the right-hand column of the atlas, packed in shelves, tallest first.
+(()=>{const list=[...SPR].sort((a,b)=>b.n-a.n);let x=3*TILE,y=0,sh=0;for(const o of list){if(x+o.n>AW){x=3*TILE;y+=sh;sh=0}o.slot=[x,y];x+=o.n;sh=Math.max(sh,o.n)}if(y+sh>AH)throw new Error('atlas full')})();
+const BAKE=[...playerF.map((o,k)=>[o,playerGen(k)]),...crawlF.map((o,k)=>[o,crawlerGen(k)]),...bruteF.map((o,k)=>[o,bruteGen(k)]),[crateO,crateGen],[barrelO,barrelGen],...orbO.map(q=>[q.o,orbGen(q.c)]),
+  [lampO,lampGen],[fireO,fireGen],[crystalO,crystalGen],...mushO.map((q,k)=>[q.o,mushGen(q.c,201+k)]),...bushO.map((q,k)=>[q.o,bushGen(301+k,q.c)]),
+  ...[...bloodS,...bloodM,...bloodL].map((o,k)=>[o,bloodGen(401+k)])];
+
+// ---------- the world: 6 x 6 floor tiles, each one of six kinds at one of four turns ----------
+const wr=mulberry(20261206);
+const tiles=[];for(let j=0;j<TN;j++)for(let i=0;i<TN;i++){let v;do v=Math.floor(wr()*6);while(tiles.some(t=>t.v===v&&Math.abs(t.i-i)+Math.abs(t.j-j)===1));tiles.push({i,j,v,r:0})}
+const TSA=new Int32Array(TN*TN*3);tiles.forEach((t,k)=>{TSA.set([tileO[t.v].slot[0],tileO[t.v].slot[1],t.r],k*3)});
+const STATIC=[],DECOR=[],LIGHTS=[];
+function worldGen(){
+  const r=wr,C=[WW/2,WH/2];
+  const free=(x,y,rad)=>{if(x<rad+30||y<rad+30||x>WW-rad-30||y>WH-rad-30)return false;if(Math.hypot(x-C[0],y-C[1])<100+rad)return false;for(const s of STATIC)if(s.r&&Math.hypot(x-s.x,y-s.y)<s.r+rad+10)return false;return true};
+  const crate=(x,y)=>STATIC.push({kind:'crate',o:crateO,x,y,a:r()*6.28,r:21,lift:.8});
+  const barrel=(x,y)=>STATIC.push({kind:'barrel',o:barrelO,x,y,a:r()*6.28,r:17,lift:.8});
+  const box=(x,y)=>r()<.55?crate(x,y):barrel(x,y);
+  const fire=(x,y,k)=>{const s={kind:'fire',o:fireO,x,y,a:r()*6.28,r:18,lift:.5,seed:k};STATIC.push(s);LIGHTS.push(s);for(let j=0;j<3;j++){const a=r()*6.28,d=60+r()*22,cx=x+Math.cos(a)*d,cy=y+Math.sin(a)*d;if(free(cx,cy,21))box(cx,cy)}};
+  const lamp=(x,y,k)=>{const s={kind:'lamp',o:lampO,x,y,a:r()*6.28,r:9,lift:0,seed:k,bad:r()<.25};STATIC.push(s);LIGHTS.push(s)};
+  const spot=(rad,sep,list)=>{for(let t=0;t<80;t++){const x=r()*WW,y=r()*WH;if(!free(x,y,rad))continue;if(list.some(q=>Math.hypot(q.x-x,q.y-y)<sep))continue;return [x,y]}return null};
+  // a lamp and a campfire close to where you start, so the light shows straight away
+  lamp(C[0]+130,C[1]-95,0);fire(C[0]-150,C[1]+120,0);
+  for(let k=1;k<6;k++){const p=spot(20,330,LIGHTS.filter(s=>s.kind==='fire'));if(p)fire(p[0],p[1],k)}
+  for(let k=1;k<13;k++){const p=spot(12,240,LIGHTS.filter(s=>s.kind==='lamp'));if(p)lamp(p[0],p[1],k)}
+  for(let k=0;k<16;k++){const p=spot(24,0,[]);if(!p)continue;const n=1+Math.floor(r()*3);for(let j=0;j<n;j++){const x=p[0]+(j?(r()-.5)*70:0),y=p[1]+(j?(r()-.5)*70:0);if(!j||free(x,y,21))box(x,y)}}
+  for(let k=0;k<9;k++){const p=spot(16,0,[]);if(p)STATIC.push({kind:'crystal',o:crystalO,x:p[0],y:p[1],a:r()*6.28,r:14,lift:.5,seed:k})}
+  for(let k=0;k<30;k++){const p=spot(10,0,[]);if(!p)continue;DECOR.push({kind:'bush',o:bushO[k%2].o,x:p[0],y:p[1],a:r()*6.28,lift:.3});
+    if(r()<.6){const a=r()*6.28,x=p[0]+Math.cos(a)*34,y=p[1]+Math.sin(a)*34,m=Math.floor(r()*2);DECOR.push({kind:'mush',o:mushO[m].o,c:mushO[m].c,x,y,a:r()*6.28,lift:.3,seed:k})}}
+  for(let k=0;k<16;k++){const p=spot(10,0,[]);if(!p)continue;const m=Math.floor(r()*2);DECOR.push({kind:'mush',o:mushO[m].o,c:mushO[m].c,x:p[0],y:p[1],a:r()*6.28,lift:.3,seed:40+k})}
+  DECOR.sort((a,b)=>(a.kind==='mush')-(b.kind==='mush'));
+}
+
+// ---------- one day in five minutes: keyframes for the sun or moon, the sky light, lamps, and how much "night" ----------
+// t (s), clock hour, light from (degrees: 0 east, 90 south), height (sine), key light colour, sky colour, lamps, night, name
+const KEYS=[
+ [0,18,170,.2,[1.7,.78,.32],[.8,.72,.85],0,.1,'Golden hour'],
+ [22,18.6,178,.08,[.9,.33,.13],[.66,.66,1.1],.3,.35,'Sunset'],
+ [48,19.3,180,0,[0,0,0],[.42,.6,1.4],1,.6,'Blue hour'],
+ [80,20.5,225,.6,[.03,.045,.095],[.11,.14,.25],1,1,'Night'],
+ [185,28.6,300,.5,[.03,.045,.095],[.11,.14,.25],1,1,'Night'],
+ [212,29.4,355,0,[0,0,0],[.4,.55,1.3],1,.65,'Blue hour'],
+ [232,30,5,.08,[.85,.45,.22],[.75,.74,1.05],.2,.3,'Sunrise'],
+ [252,31.5,30,.4,[1.7,1.4,1.05],[1.1,1.15,1.3],0,0,'Day'],
+ [278,36,90,.8,[2,1.95,1.85],[1.3,1.4,1.6],0,0,'Day'],
+ [300,42,170,.2,[1.7,.78,.32],[.8,.72,.85],0,.1,'Golden hour']];
+const dirOf=(az,el)=>{const a=az*Math.PI/180,c=Math.sqrt(1-el*el);return [Math.cos(a)*c,Math.sin(a)*c,Math.max(el,.02)]};
+function lightAt(t){
+  t=((t%DAY)+DAY)%DAY;let i=0;while(i<KEYS.length-2&&t>=KEYS[i+1][0])i++;
+  const a=KEYS[i],b=KEYS[i+1],u0=(t-a[0])/(b[0]-a[0]),u=u0*u0*(3-2*u0),mix=(p,q)=>p+(q-p)*u;
+  const da=dirOf(a[2],a[3]),db=dirOf(b[2],b[3]),kd=da.map((v,k)=>mix(v,db[k])),kl=Math.hypot(...kd)||1;
+  const hr=(a[1]+(b[1]-a[1])*u0)%24;
+  return {seg:i,KD:kd.map(v=>v/kl),KC:a[4].map((v,k)=>mix(v,b[4][k])),AMB:a[5].map((v,k)=>mix(v,b[5][k])),lamp:mix(a[6],b[6]),night:mix(a[7],b[7]),name:u0<.6?a[8]:b[8],hour:hr};
+}
+const clockText=L=>`${L.name} ${Math.floor(L.hour)}:${String(Math.floor(L.hour%1*60)).padStart(2,'0')}`;
+
+// ---------- game state ----------
+const P={x:WW/2,y:WH/2,a:0,hp:100,fire:0,walk:0,moving:false,wpn:'pistol',wT:0,muzzle:0};
+const WPN={pistol:{name:'Pistol',rate:.17,n:1,spread:.03},rapid:{name:'Rapid fire',rate:.065,n:1,spread:.07},spread:{name:'Spread shot',rate:.42,n:7,spread:.45}};
+const cam={x:P.x-200,y:P.y-300},mouse={on:false,x:0,y:0};
+let mons=[],shots=[],sparks=[],orbs=[],decals=[],flies=[],state='load',score=0,kills=0,best=0,gt=0,ct=20,spawnT=0,bannerT=0,ready=false,firing=false,lastSeg=-1,nightF=0;
+let shake=0,Q=2,giOff=false,buzzT=0,wake=null,stickM=null,stickA=null,emberT=0;
+try{best=+(localStorage.getItem('flashlight-siege-best')||0)}catch(_){best=0}
+const keys=new Set();
+const coarse=window.matchMedia&&window.matchMedia('(pointer: coarse)').matches;if(coarse)document.body.classList.add('coarse');
+function banner(t,sec){$('bn').textContent=t;$('bn').classList.add('on');bannerT=sec}
+const timeText=()=>{const s=Math.floor(gt);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function hud(){
+  $('hpi').style.width=`${clamp(P.hp,0,100)}%`;$('hpv').textContent=Math.max(0,Math.ceil(P.hp));
+  $('hsc').textContent=score.toLocaleString('en-US');$('hkl').textContent=kills;
+  $('wp').textContent=P.wpn==='pistol'?'Pistol':`${WPN[P.wpn].name} ${Math.ceil(P.wT)}s`;
+  $('clk').textContent=clockText(lightAt(ct));
+}
+const canFS=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+function menu(){
+  const m=$('menu');m.hidden=state==='play'||state==='load';if(m.hidden)return;
+  $('sc').textContent=score.toLocaleString('en-US');$('kl').textContent=kills;$('tm').textContent=state==='attract'?'0:00':timeText();$('bs').textContent=best.toLocaleString('en-US');
+  const inFS=!!(document.fullscreenElement||document.webkitFullscreenElement);
+  if(state==='attract'){$('tag').textContent='The sun is going down. Stay alive.';$('go').textContent='Play';$('alt').textContent='Full screen';$('alt').hidden=!canFS||inFS}
+  else if(state==='paused'){$('tag').textContent='Paused.';$('go').textContent='Resume';$('alt').textContent='New run';$('alt').hidden=false}
+  else if(state==='over'){$('tag').textContent=`You fell after ${timeText()}, at ${clockText(lightAt(ct)).toLowerCase()}.`;$('go').textContent='Play again';$('alt').textContent='Full screen';$('alt').hidden=!canFS||inFS}
+}
+function goFull(){try{const el=document.documentElement;if(document.fullscreenElement||document.webkitFullscreenElement)return;if(el.requestFullscreen)el.requestFullscreen({navigationUI:'hide'}).catch(()=>{});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}catch(_){}}
+function keepAwake(on){try{if(on&&!wake&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{wake=l;l.addEventListener('release',()=>{wake=null})}).catch(()=>{});else if(!on&&wake){wake.release();wake=null}}catch(_){}}
+function spawnMonster(){
+  const brute=gt>35&&Math.random()<Math.min(.3,.1+gt/600),a=Math.random()*6.283,d=Math.hypot(RW,RH)/2+40+Math.random()*60;
+  const x=clamp(P.x+Math.cos(a)*d,12,WW-12),y=clamp(P.y+Math.sin(a)*d,12,WH-12);if(solidAt(x,y,12))return;
+  mons.push({brute,x,y,a:0,hp:brute?14:3,r:brute?24:14,spd:brute?44:72+Math.random()*30+Math.min(30,gt*.15),ph:Math.random()*4,flash:0,dmg:brute?34:16});
+}
+function blood(x,y,size){const L=size>1?bloodL:size?bloodM:bloodS;decals.push({o:L[Math.floor(Math.random()*L.length)],x,y,a:Math.random()*6.283});if(decals.length>320)decals.shift()}
+function spark(x,y,c,n,s=90,life=.25,drag=.94){for(let k=0;k<n;k++){const a=Math.random()*6.28,v=30+Math.random()*s;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,t:0,life:.15+Math.random()*life,drag})}}
+function solidAt(x,y,pad){for(const s of STATIC)if(s.r&&Math.abs(x-s.x)<s.r+pad&&Math.abs(y-s.y)<s.r+pad&&Math.hypot(x-s.x,y-s.y)<s.r+pad)return s;return null}
+function reset(mode){
+  mons=[];shots=[];sparks=[];orbs=[];P.x=WW/2;P.y=WH/2;P.hp=100;P.wpn='pistol';P.wT=0;score=0;kills=0;gt=0;spawnT=1;state=mode;lastSeg=-1;
+  ct=mode==='attract'?(T0??60):(T0??20);
+  if(mode==='attract')for(let k=0;k<9;k++){const a=k/9*6.28,d=130+k*14;mons.push({brute:false,x:P.x+Math.cos(a)*d,y:P.y+Math.sin(a)*d,a:0,hp:3,r:14,spd:60,ph:k,flash:0,dmg:16})}
+  cam.x=P.x-RW/2;cam.y=P.y-RH/2;
+  hud();menu();
+}
+function start(){if(!ready)return;reset('play');bannerT=0;$('bn').classList.remove('on');banner('Survive the night',1.6);keepAwake(true)}
+function pauseGame(){if(state!=='play')return;state='paused';stickM=stickA=null;firing=false;keepAwake(false);menu()}
+function resume(){if(state!=='paused')return;state='play';menu();keepAwake(true)}
+function gameOver(){state='over';stickM=stickA=null;firing=false;if(score>best){best=score;try{localStorage.setItem('flashlight-siege-best',String(best))}catch(_){}}keepAwake(false);hud();menu()}
+
+function step(dt){
+  gt+=dt;if(!FREEZE)ct=(ct+dt)%DAY;const play=state==='play';shake=Math.max(0,shake-dt*3);buzzT-=dt;
+  const L=lightAt(ct);nightF=L.night;
+  if(play&&L.seg!==lastSeg){if(lastSeg>=0){if(L.seg===2||L.seg===5)banner('Blue hour',1.6);else if(L.seg===3)banner('Night falls · they swarm',2);else if(L.seg===6)banner('Sunrise · they slow down',2)}lastSeg=L.seg}
+  // player
+  if(state!=='over'){
+    let mx=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),my=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
+    if(stickM){mx+=stickM.vx;my+=stickM.vy}
+    if(state==='attract'){mx=Math.cos(gt*.4)*.5+(WW/2-P.x)*.004;my=Math.sin(gt*.55)*.5+(WH/2-P.y)*.004}
+    const l=Math.hypot(mx,my),sp=118;
+    if(l>.05){const k=Math.min(1,l)/l;P.x+=mx*k*sp*dt;P.y+=my*k*sp*dt;P.walk+=dt*Math.min(1,l)*9;P.moving=true}else P.moving=false;
+    P.x=clamp(P.x,14,WW-14);P.y=clamp(P.y,14,WH-14);
+    const s=solidAt(P.x,P.y,10);if(s){const dx=P.x-s.x,dy=P.y-s.y,d=Math.hypot(dx,dy)||1;P.x=s.x+dx/d*(s.r+10);P.y=s.y+dy/d*(s.r+10)}
+    // aim: the thumb stick (with a little help toward a monster near where it points), the mouse, or where you walk
+    const toward=(x,y)=>Math.atan2(x-P.x,-(y-P.y));
+    if(state==='attract'){let b=null,bd=1e9;for(const m of mons){const d=Math.hypot(m.x-P.x,m.y-P.y);if(d<bd){bd=d;b=m}}if(b)P.a=toward(b.x,b.y)}
+    else if(stickA&&stickA.fire){let b=null,bd=.24;for(const q of mons){const a=toward(q.x,q.y),d=Math.abs(Math.atan2(Math.sin(a-stickA.ang),Math.cos(a-stickA.ang)));if(d<bd&&Math.hypot(q.x-P.x,q.y-P.y)<340){bd=d;b=q}}P.a=b?toward(b.x,b.y):stickA.ang}
+    else if(mouse.on&&!coarse){P.a=toward(cam.x+mouse.x/innerWidth*RW,cam.y+mouse.y/innerHeight*RH)}
+    else if(P.moving&&l>.3){const t=Math.atan2(mx,-my),d=Math.atan2(Math.sin(t-P.a),Math.cos(t-P.a));P.a+=d*Math.min(1,dt*10)}
+    P.fire-=dt;P.muzzle=Math.max(0,P.muzzle-dt);
+    if(P.wT>0){P.wT-=dt;if(P.wT<=0)P.wpn='pistol'}
+    const shoot=state==='attract'?mons.length>0:(firing||(stickA&&stickA.fire)||keys.has('Space'));
+    if(shoot&&P.fire<=0&&state!=='paused'){
+      const w=WPN[P.wpn];P.fire=w.rate;P.muzzle=.05;if(play)shake=Math.min(1,shake+(w.n>1?.35:.06));
+      const fx=Math.sin(P.a),fy=-Math.cos(P.a),gx=P.x+fx*16+Math.cos(P.a)*3.5,gy=P.y+fy*16+Math.sin(P.a)*3.5;
+      for(let k=0;k<w.n;k++){const a=P.a+(w.n>1?(k/(w.n-1)-.5)*w.spread:0)+(Math.random()-.5)*w.spread*(w.n>1?.25:1);shots.push({x:gx,y:gy,vx:Math.sin(a)*720,vy:-Math.cos(a)*720,t:0})}
+    }
+  }
+  // camera: follows you and leans a little toward where you aim
+  const look=Math.min(RW,RH)*.12,tx=clamp(P.x+Math.sin(P.a)*look-RW/2,0,Math.max(0,WW-RW)),ty=clamp(P.y-Math.cos(P.a)*look-RH/2,0,Math.max(0,WH-RH)),ck=1-Math.exp(-dt*5);
+  cam.x+=(tx-cam.x)*ck;cam.y+=(ty-cam.y)*ck;
+  // shots
+  for(const s of shots){
+    s.t+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+    if(s.x<0||s.y<0||s.x>WW||s.y>WH||s.t>.9){s.dead=1;continue}
+    if(solidAt(s.x,s.y,0)){s.dead=1;spark(s.x,s.y,[1,.8,.5],4);continue}
+    for(const m of mons)if(!m.dead&&Math.abs(s.x-m.x)<m.r&&Math.hypot(s.x-m.x,s.y-m.y)<m.r){
+      s.dead=1;m.hp--;m.flash=1;m.x+=s.vx*dt*.4;m.y+=s.vy*dt*.4;spark(s.x,s.y,[.8,.05,.05],5,70);
+      if(Math.random()<.35)blood(s.x+s.vx*.014,s.y+s.vy*.014,0);
+      if(m.hp<=0){m.dead=1;blood(m.x,m.y,m.brute?2:1);if(play){kills++;score+=m.brute?250:50}
+        if(play&&Math.random()<.09)orbs.push({x:m.x,y:m.y,k:Math.floor(Math.random()*3),t:0})}
+      break;
+    }
+  }
+  shots=shots.filter(s=>!s.dead);
+  // monsters: more and faster at night
+  if(play||state==='attract'){spawnT-=dt;if(spawnT<=0){if(mons.length<(state==='attract'?14:80))spawnMonster();spawnT=state==='attract'?1.2:Math.max(.2,1.1-gt*.011)*(1+1.4*(1-nightF))}}
+  const pace=.85+.15*nightF;
+  for(const m of mons){
+    if(m.dead)continue;
+    const dx=P.x-m.x,dy=P.y-m.y,d=Math.hypot(dx,dy)||1;let vx=dx/d*m.spd*pace,vy=dy/d*m.spd*pace;
+    for(const q of mons){if(q===m||q.dead)continue;const ex=m.x-q.x,ey=m.y-q.y;if(Math.abs(ex)>m.r+q.r||Math.abs(ey)>m.r+q.r)continue;const e=Math.hypot(ex,ey);if(e>0&&e<m.r+q.r){vx+=ex/e*60;vy+=ey/e*60}}
+    m.x+=vx*dt;m.y+=vy*dt;
+    const s=solidAt(m.x,m.y,m.r*.7);if(s){const ex=m.x-s.x,ey=m.y-s.y,e=Math.hypot(ex,ey)||1;m.x=s.x+ex/e*(s.r+m.r*.7);m.y=s.y+ey/e*(s.r+m.r*.7)}
+    m.a=Math.atan2(vx,-vy);m.ph+=dt*m.spd*.09;m.flash=Math.max(0,m.flash-dt*8);
+    if(play&&d<m.r+10){P.hp-=m.dmg*dt;shake=Math.min(1,shake+dt*3);if(buzzT<=0){buzzT=.35;try{navigator.vibrate&&navigator.vibrate(25)}catch(_){}}if(P.hp<=0){P.hp=0;gameOver()}}
+  }
+  mons=mons.filter(m=>!m.dead&&Math.hypot(m.x-P.x,m.y-P.y)<1400);
+  // orbs
+  for(const o of orbs){o.t+=dt;if(state!=='over'&&Math.hypot(o.x-P.x,o.y-P.y)<18){o.dead=1;if(o.k===2)P.hp=Math.min(100,P.hp+35);else{P.wpn=o.k===0?'rapid':'spread';P.wT=10}spark(o.x,o.y,orbO[o.k].c,12,120)}if(o.t>16)o.dead=1}
+  orbs=orbs.filter(o=>!o.dead);
+  // embers from fires near the view, fireflies at night
+  emberT-=dt;if(emberT<=0){emberT=.06;for(const f of LIGHTS)if(f.kind==='fire'&&Math.abs(f.x-cam.x-RW/2)<RW&&Math.abs(f.y-cam.y-RH/2)<RH){const a=Math.random()*6.28;sparks.push({x:f.x+Math.cos(a)*5,y:f.y+Math.sin(a)*5,vx:(Math.random()-.5)*24+8,vy:-14-Math.random()*22,c:[1,.45+Math.random()*.3,.12],t:0,life:.8+Math.random()*1.2,drag:.997})}}
+  const want=Math.round(34*clamp((nightF-.3)/.6,0,1));
+  while(flies.length<want)flies.push({x:cam.x+Math.random()*RW,y:cam.y+Math.random()*RH,ph:Math.random()*6.28,sp:.6+Math.random()*.8});
+  if(flies.length>want)flies.pop();
+  for(const f of flies){f.ph+=dt*f.sp;f.x+=Math.cos(f.ph*1.3)*14*dt;f.y+=Math.sin(f.ph*.9)*12*dt;if(f.x<cam.x-40||f.x>cam.x+RW+40||f.y<cam.y-40||f.y>cam.y+RH+40){f.x=cam.x+Math.random()*RW;f.y=cam.y+Math.random()*RH}}
+  for(const s of sparks){s.t+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vx*=s.drag;s.vy*=s.drag}sparks=sparks.filter(s=>s.t<s.life);
+  if(bannerT<1e8){bannerT-=dt;if(bannerT<=0)$('bn').classList.remove('on')}
+}
+
+// ---------- drawing ----------
+const Z4=new Uint32Array(4),ZF=new Float32Array(4),BL=new Float32Array(192),BC=new Float32Array(144),SLA=new Float32Array(16),SLCA=new Float32Array(16);
+const QL=[{ks:0,nss:0,mzs:0,bs:0},{ks:12,nss:2,mzs:1,bs:1},{ks:24,nss:4,mzs:1,bs:1}];
+let ptsBuf=new Float32Array(6*4096);
+function draw(){
+  resize();
+  const cx=Math.round(cam.x),cy=Math.round(cam.y),L=lightAt(ct),q=QL[Q],now=gt;
+  const vis=(x,y,h)=>x+h>cx&&x-h<cx+RW&&y+h>cy&&y-h<cy+RH;
+  const inst=[];const add=(o,x,y,a,lift,fl,gw,dr,exact)=>{if(vis(x,y,o.n*.72+2))inst.push({o,x,y,a,lift,fl,gw,dr,exact})};
+  for(const t of tiles)add(tileO[t.v],t.i*TILE+TILE/2,t.j*TILE+TILE/2,t.r,0,0,1,0,true);
+  for(const d of decals)add(d.o,d.x,d.y,d.a,0,0,1,1);
+  const lampOn=s=>L.lamp*(s.bad&&vn(now*7,s.seed*13,5)>.72?.15:.9+.1*vn(now*3,s.seed,6));
+  const fireOn=s=>.75+.3*vn(now*6,s.seed,8)+.12*vn(now*17,s.seed,9);
+  const mushOn=s=>(.25+.75*L.night)*(.8+.2*Math.sin(now*1.7+s.seed));
+  for(const s of DECOR)add(s.o,s.x,s.y,s.a,s.lift,0,s.kind==='mush'?mushOn(s):1,0);
+  for(const s of STATIC)add(s.o,s.x,s.y,s.a,s.lift,0,s.kind==='lamp'?lampOn(s):s.kind==='fire'?fireOn(s):s.kind==='crystal'?.5+.5*L.night:1,0);
+  for(const o of orbs)add(orbO[o.k].o,o.x,o.y,0,5+2*Math.sin(o.t*4),0,1+.6*Math.sin(o.t*6),0);
+  for(const m of mons){const fr=m.brute?bruteF[Math.floor(m.ph)%2]:crawlF[Math.floor(m.ph)%4];add(fr,m.x,m.y,m.a,1,m.flash*.55,1,0)}
+  if(state!=='over')add(playerF[P.moving?Math.floor(P.walk)%4:0],P.x,P.y,P.a,1,0,1,0);
+  // 1. scene map
+  let maxh=0;
+  gl.bindVertexArray(vao);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbG);gl.viewport(0,0,RW,RH);gl.clearBufferuiv(gl.COLOR,0,Z4);gl.clearBufferfv(gl.COLOR,1,ZF);
+  gl.useProgram(PG.p);gl.uniform1i(PG.u.B,1);gl.uniform2f(PG.u.VP,RW,RH);gl.uniform2f(PG.u.CAM,cx,cy);
+  let dr=-1;
+  for(const it of inst){
+    const o=it.o,c=it.exact?[1,0,-1,0][it.a]:Math.cos(it.a),s=it.exact?[0,1,0,-1][it.a]:Math.sin(it.a),h=o.n/2*(Math.abs(c)+Math.abs(s))+1,X=it.x-cx,Y=it.y-cy;
+    if(it.dr!==dr){dr=it.dr;gl.uniform1i(PG.u.DRAPE,dr)}
+    gl.uniform4f(PG.u.RECT,X-h,Y-h,2*h,2*h);gl.uniform2f(PG.u.CEN,X,Y);gl.uniform1f(PG.u.N,o.n);gl.uniform2f(PG.u.CS,c,s);
+    gl.uniform2i(PG.u.SLOT,o.slot[0],o.slot[1]);gl.uniform1f(PG.u.LIFT,it.lift);gl.uniform2f(PG.u.FX,it.fl,it.gw);gl.drawArrays(gl.TRIANGLES,0,6);
+    maxh=Math.max(maxh,o.maxz+it.lift+(it.dr?12:0));
+  }
+  // 2. lights: lamps and fires nearest the middle of the view cast live shadows; the rest and the small lights do not
+  const mid=[cx+RW/2,cy+RH/2],big=[];
+  for(const s of LIGHTS){const isL=s.kind==='lamp',k=isL?lampOn(s):fireOn(s),rad=isL?200:190;if(k<.02||!vis(s.x,s.y,rad))continue;
+    const col=isL?[1,.78,.5].map(v=>v*2.6*k):[1,.5,.2].map(v=>v*2.8*k);big.push({x:s.x,y:s.y,z:isL?66:18,rad,col,inner:isL?13:0,d:Math.hypot(s.x-mid[0],s.y-mid[1])})}
+  big.sort((a,b)=>a.d-b.d);
+  let nb=0;const Lb=(x,y,zz,r,c,k)=>{if(nb>=48||!vis(x,y,r))return;BL.set([x-cx,y-cy,zz,r],nb*4);BC.set([c[0]*k,c[1]*k,c[2]*k],nb*3);nb++};
+  const nsl=Math.min(4,big.length);SLA.fill(0);SLCA.fill(0);
+  for(let j=0;j<big.length;j++){const b=big[j];if(j<nsl){SLA.set([b.x-cx,b.y-cy,b.z,b.rad],j*4);SLCA.set([...b.col,b.inner],j*4)}else Lb(b.x,b.y,b.z,b.rad*.8,b.col,1)}
+  for(const o of orbs)Lb(o.x,o.y,12,56,orbO[o.k].c,1+.4*Math.sin(o.t*6));
+  for(const s of DECOR)if(s.kind==='mush')Lb(s.x,s.y,10,64,s.c,.7*mushOn(s));
+  for(const s of STATIC)if(s.kind==='crystal')Lb(s.x,s.y,28,84,[.65,.4,1],.5+.6*L.night);
+  {const room=Math.max(1,48-nb),st=Math.max(1,Math.ceil(shots.length/room));for(let i=0;i<shots.length;i+=st)Lb(shots[i].x,shots[i].y,14,34,[1,.8,.45],.9)}
+  const fx=Math.sin(P.a),fy=-Math.cos(P.a);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texG);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texGX);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbL);gl.useProgram(PL.p);
+  gl.uniform1i(PL.u.G,2);gl.uniform1i(PL.u.GX,3);gl.uniform1i(PL.u.A,0);gl.uniform1i(PL.u.B,1);gl.uniform2f(PL.u.VS,RW,RH);
+  gl.uniform3f(PL.u.KD,...L.KD);gl.uniform3f(PL.u.KC,...L.KC);gl.uniform1i(PL.u.KS,q.ks);gl.uniform3f(PL.u.AMB,...L.AMB);gl.uniform1f(PL.u.HZ,L.night);
+  gl.uniform4f(PL.u.SP,P.x-cx+fx*14,P.y-cy+fy*14,30,state==='over'?0:3.2);gl.uniform4f(PL.u.SD,fx,fy,.955,.86);gl.uniform3f(PL.u.SC,1,.95,.84);
+  const mz=P.muzzle>0&&state!=='over'?P.muzzle/.05:0;gl.uniform4f(PL.u.MZ,P.x-cx+fx*20,P.y-cy+fy*20,18,5*mz);gl.uniform3f(PL.u.MZC,1,.72,.38);gl.uniform1i(PL.u.MZS,q.mzs);
+  gl.uniform4fv(PL.u['SL[0]'],SLA);gl.uniform4fv(PL.u['SLC[0]'],SLCA);gl.uniform1i(PL.u.NSL,nsl);gl.uniform1i(PL.u.NSS,Math.min(nsl,q.nss));
+  gl.uniform1f(PL.u.MAXH,maxh+1);gl.uniform4fv(PL.u['BL[0]'],BL);gl.uniform3fv(PL.u['BC[0]'],BC);gl.uniform1i(PL.u.NB,nb);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  // 3. glowing points: tracers, sparks, embers, fireflies, muzzle flash
+  let n=0;const need=6*(shots.length*3+sparks.length+flies.length+orbs.length+8);if(ptsBuf.length<need)ptsBuf=new Float32Array(need*2);
+  const pt=(x,y,s,c,k)=>{if(x<cx-20||y<cy-20||x>cx+RW+20||y>cy+RH+20)return;ptsBuf.set([x-cx,y-cy,s,c[0]*k,c[1]*k,c[2]*k],n*6);n++};
+  for(const s of shots){pt(s.x,s.y,4,[1,.85,.5],.6);pt(s.x-s.vx*.008,s.y-s.vy*.008,3,[1,.6,.3],.3);pt(s.x-s.vx*.016,s.y-s.vy*.016,2,[1,.5,.25],.15)}
+  for(const s of sparks){const k=1-s.t/s.life;pt(s.x,s.y,2+2*k,s.c,.6*k)}
+  for(const f of flies){const b=Math.max(0,Math.sin(f.ph*2.3));pt(f.x,f.y,4,[.75,1,.4],.55*b*b*nightF)}
+  if(mz>0)pt(P.x+fx*20,P.y+fy*20,18,[1,.7,.35],.7*mz);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbDP);gl.useProgram(PP.p);gl.uniform2f(PP.u.VP,RW,RH);gl.bindVertexArray(pvao);gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);gl.bufferData(gl.ARRAY_BUFFER,ptsBuf.subarray(0,n*6),gl.DYNAMIC_DRAW);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.POINTS,0,n);gl.disable(gl.BLEND);gl.bindVertexArray(vao);
+  // 4. blur pyramids, bounce light, then to the screen
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,texD);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,texLS);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbF);gl.useProgram(PF.p);
+  gl.uniform1i(PF.u.G,2);gl.uniform1i(PF.u.GX,3);gl.uniform1i(PF.u.A,0);gl.uniform1i(PF.u.B,1);gl.uniform1i(PF.u.D,4);gl.uniform1i(PF.u.LS,6);gl.uniform1f(PF.u.BS,q.bs&&!giOff?1:0);gl.uniform2f(PF.u.VS,RW,RH);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(PS.p);
+  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,texF);gl.uniform1i(PS.u.F,5);gl.uniform1i(PS.u.D,4);gl.uniform2f(PS.u.V,cv.width,cv.height);
+  gl.uniform2f(PS.u.SH,(Math.random()-.5)*shake*.01,(Math.random()-.5)*shake*.01);gl.uniform1f(PS.u.T,(performance.now()%1e4)*.001);gl.uniform1f(PS.u.BLM,.5+.25*L.night);gl.uniform1f(PS.u.NI,L.night);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  overlay(cx,cy);
+}
+
+// ---------- the 2D layer on top: thumb sticks and marks for monsters just off screen ----------
+const tc=$('tc'),tx=tc.getContext('2d');
+const STK=()=>Math.max(46,Math.min(80,Math.min(innerWidth,innerHeight)*.12));
+function overlay(cx,cy){
+  const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
+  if(tc.width!==w||tc.height!==h){tc.width=w;tc.height=h}
+  tx.clearRect(0,0,w,h);if(state!=='play')return;
+  const sx=w/RW,sy=h/RH,m0=16*dpr;tx.fillStyle='rgba(255,80,60,.9)';
+  for(const m of mons){
+    const X=(m.x-cx)*sx,Y=(m.y-cy)*sy;if(X>=0&&Y>=0&&X<=w&&Y<=h)continue;if(Math.hypot(m.x-P.x,m.y-P.y)>760)continue;
+    const dx=X-w/2,dy=Y-h/2,k=Math.min((w/2-m0)/Math.max(1e-3,Math.abs(dx)),(h/2-m0)/Math.max(1e-3,Math.abs(dy))),ex=w/2+dx*k,ey=h/2+dy*k,a=Math.atan2(dy,dx),s=(m.brute?10:7)*dpr;
+    tx.beginPath();tx.moveTo(ex+Math.cos(a)*s,ey+Math.sin(a)*s);tx.lineTo(ex+Math.cos(a+2.4)*s,ey+Math.sin(a+2.4)*s);tx.lineTo(ex+Math.cos(a-2.4)*s,ey+Math.sin(a-2.4)*s);tx.fill();
+  }
+  if(!coarse)return;
+  const r=STK()*dpr;
+  const ring=(x,y,kx,ky,on,label)=>{tx.globalAlpha=on?1:.3;tx.strokeStyle='rgba(255,255,255,.55)';tx.lineWidth=2.5*dpr;tx.beginPath();tx.arc(x,y,r,0,7);tx.stroke();tx.fillStyle=on?'rgba(255,200,140,.55)':'rgba(255,255,255,.3)';tx.beginPath();tx.arc(x+kx,y+ky,r*.42,0,7);tx.fill();
+    if(!on&&gt<25){tx.fillStyle='rgba(255,255,255,.85)';tx.font=`500 ${13*dpr}px "IBM Plex Sans",sans-serif`;tx.textAlign='center';tx.fillText(label,x,y+r+18*dpr)}tx.globalAlpha=1};
+  const by=h-r-Math.max(28*dpr,h*.08);
+  if(stickM)ring(stickM.ox*dpr,stickM.oy*dpr,stickM.dx*dpr,stickM.dy*dpr,true);else ring(r+28*dpr,by,0,0,false,'walk');
+  if(stickA)ring(stickA.ox*dpr,stickA.oy*dpr,stickA.dx*dpr,stickA.dy*dpr,true);else ring(w-r-28*dpr,by,0,0,false,'aim + shoot');
+}
+function moveStick(s,e){
+  const Rr=STK();let dx=e.clientX-s.ox,dy=e.clientY-s.oy,l=Math.hypot(dx,dy);
+  if(l>Rr){s.ox+=dx*(1-Rr/l);s.oy+=dy*(1-Rr/l);dx*=Rr/l;dy*=Rr/l;l=Rr}
+  s.dx=dx;s.dy=dy;const m=l/Rr,k=m<.12?0:(m-.12)/.88;
+  if(s===stickM){s.vx=l?dx/l*k:0;s.vy=l?dy/l*k:0}
+  else{s.fire=m>.22;if(s.fire)s.ang=Math.atan2(dx,-dy)}
+}
+// ---------- input ----------
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'||state!=='play'||e.target.closest('button,.card'))return;
+  e.preventDefault();
+  const s={id:e.pointerId,ox:e.clientX,oy:e.clientY,dx:0,dy:0,vx:0,vy:0,ang:P.a,fire:false};
+  if(e.clientX<innerWidth/2){if(!stickM)stickM=s}else if(!stickA)stickA=s;
+},{passive:false});
+document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')return;for(const s of [stickM,stickA])if(s&&s.id===e.pointerId){e.preventDefault();moveStick(s,e)}},{passive:false});
+const tEnd=e=>{if(stickM&&stickM.id===e.pointerId)stickM=null;if(stickA&&stickA.id===e.pointerId)stickA=null};
+document.addEventListener('pointerup',tEnd);document.addEventListener('pointercancel',tEnd);
+document.addEventListener('touchmove',e=>{if(!e.target.closest('.menu'))e.preventDefault()},{passive:false});
+cv.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||state!=='play')return;e.preventDefault();mouse.on=true;mouse.x=e.clientX;mouse.y=e.clientY;firing=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+window.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;mouse.on=true;mouse.x=e.clientX;mouse.y=e.clientY});
+window.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')firing=false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+const GAMEKEYS=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD'];
+window.addEventListener('keydown',e=>{
+  if(GAMEKEYS.includes(e.code))e.preventDefault();keys.add(e.code);
+  if(e.code==='Enter'&&(state==='attract'||state==='over'))start();
+  else if(e.code==='KeyG'){giOff=!giOff;banner(giOff?'Bounce light off':'Bounce light on',1)}
+  else if(e.code==='KeyP'||e.code==='Escape'){if(state==='play')pauseGame();else if(state==='paused')resume()}
+});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('blur',()=>{keys.clear();firing=false;pauseGame()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame()});
+document.addEventListener('fullscreenchange',menu);
+$('go').addEventListener('click',()=>{if(coarse)goFull();if(state==='paused')resume();else start()});
+$('alt').addEventListener('click',()=>{if(state==='paused')start();else{goFull();setTimeout(menu,300)}});
+$('pz').addEventListener('click',()=>{if(state==='play')pauseGame();else if(state==='paused')resume()});
+
+// ---------- loop: steady steps, and quality that adapts to the device ----------
+const still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last=0,acc=0,lastHud=0,ema=.016,qT=0;
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(ready&&state!=='paused'&&!(still&&state==='attract')){acc+=dt;let k=0;while(acc>=1/120&&k<8){step(1/120);acc-=1/120;k++}if(k===8)acc=0}
+  if(ready)draw();
+  if(dt>0&&!HQ&&t>3000){ema=ema*.95+dt*.05;qT+=dt;if(ema>.034&&Q>0&&qT>2){Q--;qT=0}else if(ema<.019&&Q<2&&qT>6){Q++;qT=0}}
+  if(t-lastHud>150){hud();lastHud=t}
+  requestAnimationFrame(loop);
+}
+async function boot(){
+  hud();menu();
+  if(!gl){$('ld').textContent='Flashlight Siege needs WebGL2, which this browser does not offer.';return}
+  try{setupGPU()}catch(err){$('ld').textContent='The GPU shader failed to start: '+String(err.message||err).slice(0,120);return}
+  gl.useProgram(PG.p);gl.uniform3iv(PG.u['TS[0]'],TSA);
+  const total=6+BAKE.length;let done=0;const note=()=>{$('ld').textContent=`Writing the nets for the field… ${Math.round(done/total*100)}%`};
+  for(let v=0;v<6;v++){note();const t=await tileGen(v);await geom(t);cropTile(t,tileO[v]);uploadRect(tileO[v],0,0,TILE,TILE);done++}
+  for(const [o,gen] of BAKE){use(o);gen();await geom(o);uploadRect(o,0,0,o.n,o.n);done++;if(done%4===0){note();await pause()}}
+  worldGen();
+  for(let k=0;k<26;k++){const x=60+Math.random()*(WW-120),y=60+Math.random()*(WH-120);if(!solidAt(x,y,20))blood(x,y,Math.floor(Math.random()*3))}
+  ready=true;$('ld').hidden=true;reset('attract');
+  for(let k=0;k<240;k++)step(1/120);
+  requestAnimationFrame(loop);
+}
+boot();
+}
+</script>
+</body>
+</html>
