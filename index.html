@@ -34,6 +34,8 @@ p{color:var(--dim);max-width:62ch;margin:12px 0 0}
 a.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:var(--ink);text-decoration:none}
 a.card:hover,a.card:focus-visible{border-color:var(--acc);outline:none}
 .card img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.card.lead{grid-column:1/-1}
+.card.lead img{aspect-ratio:16/9;object-position:50% 70%}
 .card div{padding:14px 16px 16px}
 .card h2{margin:0;font-size:20px;font-weight:600}
 .card p{margin:4px 0 0;font-size:15px}
@@ -47,7 +49,8 @@ a.card:hover,a.card:focus-visible{border-color:var(--acc);outline:none}
   <h1>Pixel Nets</h1>
   <p>Every pixel gets its own tiny neural net. Almost none of them are trained: each net's weights are written by simple rules from that pixel's color, height and material. Your GPU runs up to a million of them every frame. The voxel lab, scene, object lab and game need WebGL2.</p>
   <div class="cards">
-    <a class="card" href="voxel-lab/"><img src="img/voxel-lab.jpg" alt="A ruin at night in 3D: an ember in a pierced cage lights a jade cat, a glazed knot and a gold medallion"><div><h2>Voxel lab</h2><p>The same idea in 3D, in two looks: one net per voxel, or one per screen pixel. Orbit the ruin, tumble the objects, drag the lantern, switch on a toy car's headlights, or load your own .glb model.</p></div></a>
+    <a class="card lead" href="voxel-lab/#car-pixels"><img src="img/voxels-pixels.jpg" alt="A green toy car with painted flames and its headlights on: the left half is made of voxels, the right half is sharp"><div><h2>Toy car</h2><p>One car, two looks: voxels on the left, sharp pixels on the right. Switch between them live, turn its lights on and off, and compare it with Blender's renders. Slower graphics chips start in voxels.</p></div></a>
+    <a class="card" href="voxel-lab/"><img src="img/voxel-lab.jpg" alt="A ruin at night in 3D: an ember in a pierced cage lights a jade cat, a glazed knot and a gold medallion"><div><h2>Voxel lab</h2><p>The same idea in 3D, in two looks: one net per voxel, or one per screen pixel. Orbit the ruin, tumble the objects, drag the lantern, or load your own .glb model.</p></div></a>
     <a class="card" href="object-lab/"><img src="img/object-lab.jpg" alt="A medallion sprite lit by per-pixel nets"><div><h2>Object lab</h2><p>One sprite, up to 1024 × 1024. Load your own image, paint materials, and see any pixel's weights.</p></div></a>
     <a class="card" href="photo-lab/"><img src="img/photo-lab.jpg" alt="An object relit by nets written from photos"><div><h2>Photo lab</h2><p>Give it photos of one object lit from different sides. It writes the nets from them, by formula, and checks itself on photos it never saw.</p></div></a>
     <a class="card" href="render-lab/"><img src="img/render-lab.jpg" alt="A green tin toy car seen from above, lit by its fitted nets"><div><h2>Render lab</h2><p>Blender renders a toy car under 64 known lights; each pixel's net is fitted to the renders and checked on lights it never saw.</p></div></a>
