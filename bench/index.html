@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loading Bench · Pixel Nets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE a showcase, not a lab: the bench speaks, the interface stays out of the way
+   IDEA a tinkerer's desk at night, one lamp on, five loading animations built from parts
+   PICTURE the whole window is the desk; a slow camera visits one loader after another
+   COLOUR night wood, warm lamp, each loader its own light: amber, cyan, blue, magenta, green
+   TYPE IBM Plex Sans, small and quiet */
+:root{color-scheme:dark;--ink:#f2ece4;--dim:#b9aec6;--line:rgba(255,255,255,.14);--glass:rgba(14,11,16,.62)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#060508;color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+#cv{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+.ui{position:fixed;z-index:2;transition:opacity .6s}
+body.idle .ui.fade{opacity:.18}
+.top{left:max(24px,env(safe-area-inset-left));top:20px;max-width:440px;pointer-events:none}
+h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
+.top p{margin:4px 0 0;color:var(--dim);font-size:14px}
+.cap{left:max(24px,env(safe-area-inset-left));bottom:84px;max-width:min(560px,80vw);pointer-events:none}
+.cap b{display:block;font-size:20px;font-weight:600;letter-spacing:-.01em;transition:opacity .5s}
+.cap span{display:block;color:var(--dim);font-size:14px;transition:opacity .5s}
+.cap.swap b,.cap.swap span{opacity:0}
+.dock{left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);bottom:20px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:6px;border-radius:14px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(8px)}
+.dock button{font:500 14px/1 "IBM Plex Sans",sans-serif;min-height:38px;padding:0 13px;border-radius:9px;border:1px solid transparent;background:none;color:var(--dim);cursor:pointer}
+.dock button:hover{color:var(--ink);border-color:var(--line)}
+.dock button[aria-pressed="true"]{color:var(--ink);background:rgba(255,255,255,.09)}
+.dock .sep{width:1px;background:var(--line);margin:4px 4px}
+.dock button:focus-visible{outline:2px solid #a99be0;outline-offset:1px}
+.credit{right:max(24px,env(safe-area-inset-right));top:22px;margin:0;font-size:13px;color:var(--dim)}
+.credit a{color:inherit}
+.boot{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#060508;transition:opacity .8s}
+.boot.gone{opacity:0;pointer-events:none}
+.boot div{display:grid;justify-items:center;gap:14px;color:var(--dim);font-size:14px}
+.boot .bar{width:220px;height:2px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
+.boot .bar i{display:block;height:100%;width:0;background:#f0b060;transition:width .2s}
+.boot .err{color:#ff8a70;max-width:46ch;text-align:center}
+@media (max-width:700px){.top p,.credit{display:none}.cap{bottom:128px}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="A tinkerer's desk at night with five working loading animations"></canvas>
+<header class="ui top fade"><h1>Loading Bench</h1><p>Five loaders made of parts on one desk. Every pixel is lit by its own tiny net, its weights written by rules from its material.</p></header>
+<p class="ui credit fade">Made by <a href="https://github.com/kornellvarga">Kornél Lajos Varga</a> · <a href="../">More Pixel Nets demos</a></p>
+<div class="ui cap fade" id="cap" aria-live="polite"><b id="capT">The whole bench</b><span id="capS"></span></div>
+<nav class="ui dock" id="dock" aria-label="Loaders"></nav>
+<div class="boot" id="boot"><div><span id="bootT">Writing the nets</span><span class="bar"><i id="bootP"></i></span></div></div>
+
+<script>
+'use strict';
+// Pixel Nets, copyright 2026 Kornél Lajos Varga. All rights reserved. https://kornellvarga.github.io/pixel-nets-demos/
+// The bench: one 2048 × 1152 desk and its loose parts. Every pixel holds one small net (39 weights) written by rules,
+// the same rules as the Scene demo. Parts that move (gears, hands, balls) are baked once and only turned or lifted.
+
+const W=2048,H=1152,AW=2048,NO=40,NPL=24,D=Math.PI/180,TAU=Math.PI*2;
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+const hash=(x,y,s)=>{let h=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(s|0,982451653))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296};
+const vn=(x,y,s)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),a=hash(xi,yi,s),b=hash(xi+1,yi,s),c=hash(xi,yi+1,s),d=hash(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const fbm=(x,y,s)=>vn(x,y,s)*.5+vn(x*2.03,y*2.03,s+7)*.25+vn(x*4.1,y*4.1,s+13)*.125+vn(x*8.3,y*8.3,s+19)*.0625;
+const segd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)};
+const segt=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay;return clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy),0,1)};
+const rbox=(x,y,hx,hy,r)=>{const qx=Math.abs(x)-hx+r,qy=Math.abs(y)-hy+r;return Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-r};
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+const ease=t=>{t=clamp(t,0,1);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
+const backOut=t=>{t=clamp(t,0,1);const c=2.2;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+const dome=(d,r)=>d>=r?0:Math.sqrt(1-(d/r)*(d/r));
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const at=(p,deg,dist)=>[p[0]+dist*Math.cos(deg*D),p[1]+dist*Math.sin(deg*D)];
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// The rules: how one material turns a pixel's facing and colour into weights. 1 to 6 are the Scene demo's; 7 and 8 are new.
+const RULE=[null,
+ {s:.4,kd:1,k1:4,ks1:.05,k2:0,ks2:0,kt:0,amb:.1,tint:0,env:0,emit:0},       // 1 matte
+ {s:.25,kd:.85,k1:8,ks1:.12,k2:60,ks2:1.4,kt:0,amb:.08,tint:0,env:0,emit:0}, // 2 shiny: lacquer, enamel, solder mask, coffee
+ {s:.2,kd:.06,k1:5,ks1:.8,k2:30,ks2:1.6,kt:0,amb:0,tint:1,env:1,emit:0},    // 3 metal, polished
+ {s:.5,kd:.5,k1:6,ks1:.1,k2:80,ks2:1.2,kt:1.6,amb:.12,tint:0,env:0,emit:0}, // 4 translucent: jewels, enamel, LED lenses
+ {s:.4,kd:.3,k1:0,ks1:0,k2:0,ks2:0,kt:0,amb:.05,tint:0,env:0,emit:1.1},      // 5 glow
+ {s:.2,kd:.03,k1:6,ks1:.15,k2:120,ks2:2.2,kt:0,amb:.02,tint:0,env:0,emit:0}, // 6 glass
+ {s:.3,kd:.9,k1:5,ks1:.07,k2:22,ks2:.14,kt:0,amb:.09,tint:0,env:0,emit:0},   // 7 satin: oiled wood, epoxy
+ {s:.25,kd:.14,k1:3,ks1:.6,k2:14,ks2:.7,kt:0,amb:0,tint:1,env:.6,emit:0}];   // 8 satin metal: grained brass, brushed steel
+
+// ---------- objects ----------
+// An object is a rectangle of pixels with a pivot. x, y place the pivot on the desk; a turns it; lift raises it.
+function obj(name,w,h,o={}){const P=w*h;return Object.assign({name,w,h,px:0,py:0,x:0,y:0,a:0,lift:0,noCast:0,glass:null,gm:null,maxz:0,
+  z:new Float32Array(P),alb:new Float32Array(P*3),mat:new Uint8Array(P),thin:new Float32Array(P),emk:new Float32Array(P),ch:new Uint8Array(P),tt:new Float32Array(P),gl:new Uint8Array(P)},o)}
+let O;
+function put(i,h,r,g,b,m,th=0,ek=0,ch=0,t=0,gs=0){O.z[i]=h;O.alb[i*3]=r;O.alb[i*3+1]=g;O.alb[i*3+2]=b;O.mat[i]=m;O.thin[i]=th;O.emk[i]=ek;O.ch[i]=ch;O.tt[i]=t;O.gl[i]=gs}
+// Visit the object's pixels inside a box given in the object's own coordinates (ox, oy shift the box: for the desk they are 0).
+function area(x0,y0,x1,y1,fn,ox=0,oy=0){
+  const a=Math.max(0,Math.floor(x0-ox)),b=Math.max(0,Math.floor(y0-oy)),c=Math.min(O.w,Math.ceil(x1-ox)),d=Math.min(O.h,Math.ceil(y1-oy));
+  for(let y=b;y<d;y++)for(let x=a;x<c;x++)fn(x+.5+ox,y+.5+oy,y*O.w+x);
+}
+const shade_=(i,k)=>{O.alb[i*3]*=k;O.alb[i*3+1]*=k;O.alb[i*3+2]*=k};
+
+// A gear, as seen from above. Returns false where there is no metal.
+// kind: wheel (rim, curved spokes, hub), barrel (closed drum), escape (club teeth), pinion (solid).
+function gearPx(dx,dy,i,G){
+  const r=Math.hypot(dx,dy);const rp=G.N*G.m/2,rt=rp+G.m,rr=rp-1.25*G.m;
+  if(r>rt)return false;
+  const ph=Math.atan2(dy,dx);let h=G.h,m=3,[cr,cg,cb]=G.col;
+  if(G.kind==='escape'){
+    if(r>rr){const f=(r-rr)/(rt-rr),q=((ph*G.N/TAU-f*.45)%1+1)%1;if(q>.2+.16*(1-f))return false}
+    else if(r>rr-3);else if(r<5.5){h+=1.6;if(r<2.6){h+=1.2;cr=cg=cb=.9}}
+    else{const a=ph*4/TAU,da=Math.abs(a-Math.round(a))*TAU/4;if(r*Math.sin(da)>1.6||Math.cos(da)<0)return false}
+    put(i,h+.05*Math.sin(r*2.4),cr,cg,cb,3);return true;
+  }
+  if(r>rr){const u=ph*G.N/TAU,du=Math.abs(u-Math.round(u)),f=(r-rr)/(rt-rr);if(du>.31-.14*f)return false;h-=.25*f*f}
+  else if(G.kind==='barrel'||G.kind==='pinion'){
+    if(G.kind==='barrel'){m=8;h+=.05*Math.sin(ph*150)+(Math.abs(r-rp*.72)<1.2?-.6:0);if(r>rr-3)m=3}
+  }else{
+    const ri=rr-2.4*G.m,rh=Math.max(9,rp*.2);
+    if(r<ri&&r>rh){const K=G.K||5,a=(ph+r*.006)*K/TAU,da=Math.abs(a-Math.round(a))*TAU/K;if(Math.cos(da)<0||r*Math.sin(da)>Math.max(2.6,rp*.075))return false}
+    h+=.05*Math.sin(r*2.4);
+    if(r<rh*.62)h+=1.2;
+  }
+  if(r<3.4&&G.kind!=='barrel'){h+=2.6*dome(r,3.4)+.4;cr=.82;cg=.84;cb=.88}
+  if(G.kind==='barrel'&&r<7){const ax=Math.abs(dx),ay=Math.abs(dy);if(Math.max(ax,ay)<6.2){h+=2.4;cr=.8;cg=.82;cb=.86;m=3}}
+  put(i,h,cr,cg,cb,m);return true;
+}
+const GILT=[.9,.69,.33],STEEL=[.76,.78,.82],BLUED=[.13,.24,.66],RUBY=[1,.16,.24];
+
+// ---------- the layout ----------
+const WC=[1024,600];                 // watch centre
+const M=2;                           // gear module: pitch diameter = teeth × 2 px
+const TR={center:{N:56,p:[0,0]}};
+TR.barrel={N:84,p:at([0,0],215,M*(84+56)/2),kind:'barrel'};
+TR.third={N:48,p:at([0,0],-20,M*(56+48)/2)};
+TR.fourth={N:40,p:at(TR.third.p,60,M*(48+40)/2)};
+TR.escape={N:20,p:at(TR.fourth.p,110,M*(40+20)/2),kind:'escape'};
+TR.pallet={p:at(TR.escape.p,150,40)};
+TR.balance={p:at(TR.pallet.p,150,70)};
+const ARC0=135,ARC=270;              // the hand sweeps from lower left, over the top, to lower right
+const GEM0=at([0,0],ARC0,256),GEM1=at([0,0],ARC0+ARC,256);
+const PC=[1665,320],LCd=[-80,0];     // circuit board, and its LED ring relative to it
+const LED=[...Array(12)].map((_,k)=>at([PC[0]+LCd[0],PC[1]+LCd[1]],k*30-90,78));
+const BC=[1700,860],CUPS=[-95,0,95]; // bearing plate
+const RC=[470,975],XS0=RC[0]-280,XS1=RC[0]+280,YP=RC[1]-12; // rail, the glowing slot's ends, the rack's pitch line
+const VC=[320,640];                  // glass coil
+const CO={r0:24,sp:24,hw:8.5,hwi:5.5,tm:4.2*TAU,R:46,Ls:62};
+CO.b=CO.sp/TAU;
+{const th=CO.tm,r=CO.r0+CO.b*th;CO.E=[VC[0]+r*Math.cos(th),VC[1]+r*Math.sin(th)];const tx=CO.b*Math.cos(th)-r*Math.sin(th),ty=CO.b*Math.sin(th)+r*Math.cos(th),l=Math.hypot(tx,ty);CO.T=[tx/l,ty/l];
+ CO.in=[CO.E[0]+CO.T[0]*CO.Ls,CO.E[1]+CO.T[1]*CO.Ls];CO.B=[CO.E[0]+CO.T[0]*(CO.Ls+CO.R),CO.E[1]+CO.T[1]*(CO.Ls+CO.R)];
+ CO.Ssp=CO.r0*th+CO.b*th*th/2;CO.S=CO.Ssp+CO.Ls+2*CO.R}
+const LOUPE=[1480,455],MUG=[1935,1075],SPOOL=[1930,600];
+const LAMP={base:[46,58],el:[330,112],hd:[560,236],light:[590,268,282]};
+
+// Where a point lies on the glass coil: distance from the tube's middle, and how far along the whole path (0 to 1).
+function coilAt(X,Y){
+  const dx=X-VC[0],dy=Y-VC[1],r=Math.hypot(dx,dy),p0=(Math.atan2(dy,dx)+TAU)%TAU;let best=null;
+  for(let n=0;n<6;n++){const th=p0+TAU*n;if(th>CO.tm)break;const v=Math.abs(r-(CO.r0+CO.b*th));if(v<CO.hw&&(!best||v<best[0]))best=[v,(CO.r0*th+CO.b*th*th/2)/CO.S,0]}
+  if(best)return best;
+  const s=segd(X,Y,CO.E[0],CO.E[1],CO.in[0],CO.in[1]);if(s<CO.hw)return [s,(CO.Ssp+segt(X,Y,CO.E[0],CO.E[1],CO.in[0],CO.in[1])*CO.Ls)/CO.S,1];
+  const d=Math.hypot(X-CO.B[0],Y-CO.B[1]);if(d<CO.R)return [d,Math.min(1,(CO.Ssp+CO.Ls+Math.hypot(X-CO.in[0],Y-CO.in[1]))/CO.S),2];
+  return null;
+}
+// The point on the coil's path at fraction t, for the light that rides the liquid's front.
+function coilPoint(t){
+  const s=t*CO.S;
+  if(s<CO.Ssp){let lo=0,hi=CO.tm;for(let k=0;k<30;k++){const m=(lo+hi)/2;if(CO.r0*m+CO.b*m*m/2<s)lo=m;else hi=m}const r=CO.r0+CO.b*lo;return [VC[0]+r*Math.cos(lo),VC[1]+r*Math.sin(lo)]}
+  if(s<CO.Ssp+CO.Ls){const u=s-CO.Ssp;return [CO.E[0]+CO.T[0]*u,CO.E[1]+CO.T[1]*u]}
+  return CO.B;
+}
+
+// ---------- the desk ----------
+// Oak planks: eight rows of boards; each row's seams. Scratches: short segments. Both feed the WOOD shader.
+const SEAMS=new Float32Array(64).fill(1e9),SCR=new Float32Array(26*4);
+for(let k=0;k<8;k++){const s=[-hash(k,1,2)*700];while(s[s.length-1]<W)s.push(s[s.length-1]+520+hash(k,s.length,3)*780);s.slice(0,8).forEach((v,b)=>SEAMS[k*8+b]=v)}
+for(let j=0;j<26;j++){const x=hash(j,1,60)*W,y=hash(j,2,60)*H,a=hash(j,3,60)*TAU,L=30+hash(j,4,60)*140;SCR.set([x,y,x+Math.cos(a)*L,y+Math.sin(a)*L],j*4)}
+
+async function deskGen(o){
+  O=o;const z0=3.2;
+  // The oak planks, their scratches and the coffee ring are painted on the GPU (WOOD below); here only their layout.
+  progress(.1);await pause();
+
+  // A green cutting mat under the watch, with its grid.
+  area(600,230,1460,990,(X,Y,i)=>{const dx=X-1030,dy=Y-610,sd=rbox(dx,dy,420,370,22);if(sd>0)return;
+    const gx=Math.abs(((X-610)/24)%1-.5),gy=Math.abs(((Y-240)/24)%1-.5),mj=Math.abs(((X-610)/120)%1-.5)>.49||Math.abs(((Y-240)/120)%1-.5)>.49;
+    let r=.055,g=.16,b=.12;if(gx>.47||gy>.47){r=.11;g=.27;b=.21}if(mj){r=.16;g=.36;b=.28}
+    const t=.94+.06*vn(X*.2,Y*.2,70);put(i,z0-1.6*smooth(-2.5,0,sd)+.04*vn(X*.9,Y*.9,71),r*t,g*t,b*t,1)});
+  progress(.16);await pause();
+
+  // ---- the watch: case, crown, lugs, chapter ring with the glowing arc, the plate ----
+  const sinks=[['barrel',TR.barrel],['center',TR.center],['third',TR.third],['fourth',TR.fourth],['escape',TR.escape]].map(([,t])=>[t.p,t.N*M/2+M+4]).concat([[TR.balance.p,72],[TR.pallet.p,30]]);
+  area(WC[0]-360,WC[1]-360,WC[0]+360,WC[1]+360,(X,Y,i)=>{
+    const dx=X-WC[0],dy=Y-WC[1],r=Math.hypot(dx,dy),ph=Math.atan2(dy,dx),ax=Math.abs(dx),ay=Math.abs(dy);
+    if(dx>292&&dx<348&&ay<26){                                   // crown, lying on its side: knurled along its axis
+      const rad=dx<310?11:24;if(ay>rad)return;const al=Math.asin(ay/rad);
+      put(i,z0+14+.9*Math.sqrt(rad*rad-ay*ay)+(dx>=312&&dx<344?.7*Math.cos(al*34):0)-(dx>344?(dx-344)*1.5:0),.8,.8,.83,3);return}
+    if(r>=294&&ax>90&&ax<140&&ay<352){                           // lugs
+      const v=(ax-115)/25,ey=ay>326?Math.hypot((ay-326)/26,v):Math.abs(v);if(ey>1)return;
+      if(Math.hypot(ax-115,ay-334)<4.2){put(i,z0+6,.1,.1,.11,1);return}
+      put(i,z0+10+14*Math.sqrt(1-ey*ey),.79,.8,.83,3);return}
+    if(r>300)return;
+    if(r>=276){const t=(r-276)/24;put(i,z0+24+6*Math.sin(Math.PI*Math.min(1,t*1.15))-(r>297?(r-297)*4:0),.8,.81,.84,3);return}
+    if(r>=248){                                                   // chapter ring
+      const f=((((ph/D-ARC0)%360)+360)%360)/ARC;let h=z0+16+(r-248)*.22,cr=.8,cg=.8,cb=.78,m=8;
+      if(r>=272){put(i,h+1.5*Math.sin((r-272)/4*Math.PI/2),.84,.84,.86,3);return}
+      for(const [G,c,ch] of [[GEM0,[.3,.52,1],2],[GEM1,RUBY,3]]){const d=Math.hypot(dx-G[0],dy-G[1]);
+        if(d<11){if(d<8.5)put(i,h+5.2*dome(d,8.5),c[0],c[1],c[2],4,.7,1.6,ch);else put(i,h+1.8,.93,.78,.42,3);return}}
+      if(f<=1){
+        const arcpx=(v,n)=>Math.abs(v*n-Math.round(v*n))*(ARC/n)*D*r;
+        if(r>251.5&&r<261){const v=(r-256.25)/4.75;
+          if(Math.abs(v)>.82){put(i,h-1.4,.25,.24,.22,1);return}
+          put(i,h-1.3+1.1*Math.sqrt(Math.max(0,1-v*v)),.5,.3,.12,4,.75,8.5,1,f);return}
+        if(r>263&&r<275&&arcpx(f,10)<1.7){put(i,h-.9,.24,.23,.22,1);return}
+        if(r>266&&r<274&&arcpx(f,50)<.85){put(i,h-.7,.3,.29,.28,1);return}
+      }else if(r>251&&r<263)h+=.28*Math.sin(ph*140+Math.sin(r*.9)*2);   // guilloché in the gap at the bottom
+      put(i,h,cr,cg,cb,m);return}
+    // the plate: gilt, circular graining (perlage), polished edge, sinks where the wheels turn
+    if(r>244){put(i,z0+5+1.5*Math.sin((248-r)/4*Math.PI/2),.92,.74,.4,3);return}
+    let h=z0+5,cr=GILT[0],cg=GILT[1],cb=GILT[2],m=8;
+    for(const [p,R] of sinks){if(Math.hypot(dx-p[0],dy-p[1])<R){put(i,z0+3.8+.04*Math.sin(Math.hypot(dx-p[0],dy-p[1])*2),cr*.72,cg*.72,cb*.72,8);return}}
+    const gx=Math.floor(X/11),gy=Math.floor(Y/11);let best=-1e9,bd=0;
+    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){const cx=(gx+k)*11+5.5+(hash(gx+k,gy+j,80)-.5)*1.6,cy=(gy+j)*11+5.5+(hash(gx+k,gy+j,81)-.5)*1.6,d=Math.hypot(X-cx,Y-cy),id=(gy+j)*4096+gx+k;if(d<8.6&&id>best){best=id;bd=d}}
+    if(best>-1e9){h+=.16*Math.cos(bd*1.9)+.08;const t=.93+.07*Math.cos(bd*1.9);cr*=t;cg*=t;cb*=t}
+    if(Math.abs(r-238)<.8){h-=.6;cr*=.6;cg*=.6;cb*=.6}
+    for(const [sx,sy,sa] of [[-40,-200,.4],[180,-140,1.1],[-200,60,2.2],[-110,170,.9],[-215,-20,2.8]]){const d=Math.hypot(dx-sx,dy-sy);
+      if(d<7.5){const u=(dx-sx)*Math.cos(sa)+(dy-sy)*Math.sin(sa);if(Math.abs(u)<1.1&&d<6.4){put(i,z0+6.2,.05,.07,.15,1);return}put(i,z0+5.5+2.6*dome(d,7.5),BLUED[0],BLUED[1],BLUED[2],3);return}}
+    put(i,h,cr,cg,cb,m);
+  });
+  progress(.24);await pause();
+
+  // ---- the circuit board ----
+  const traces=[];
+  LED.forEach(([x,y],k)=>{const a=(k*30-90)*D,c=[PC[0]+LCd[0],PC[1]+LCd[1]];traces.push([[c[0]+Math.cos(a)*92,c[1]+Math.sin(a)*92],[c[0]+Math.cos(a)*108,c[1]+Math.sin(a)*108]]);traces.push([[c[0]+Math.cos(a)*62,c[1]+Math.sin(a)*62],[c[0]+Math.cos(a)*40,c[1]+Math.sin(a)*40]])});
+  for(let j=0;j<5;j++){const y=PC[1]-70+j*28;traces.push([[PC[0]+26,y],[PC[0]+44,y],[PC[0]+56,y+(j-2)*4],[PC[0]+66,y+(j-2)*4]])}
+  for(let j=0;j<9;j++){const x0=PC[0]-215+hash(j,1,90)*120,y0=PC[1]-140+hash(j,2,90)*280,L1=30+hash(j,3,90)*90,dn=hash(j,4,90)<.5?1:-1,L2=20+hash(j,5,90)*60;
+    traces.push([[x0,y0],[x0+L1,y0],[x0+L1+L2*.7,y0+dn*L2*.7],[x0+L1+L2*.7+40,y0+dn*L2*.7]])}
+  for(let j=0;j<6;j++){const y=PC[1]+128-j*0;traces.push([[PC[0]-56+j*22.4,PC[1]+116],[PC[0]-56+j*22.4,PC[1]+96],[PC[0]-30+j*14,PC[1]+70]])}
+  const segs=traces.flatMap(t=>t.slice(1).map((p,k)=>[t[k][0],t[k][1],p[0],p[1]]));
+  const vias=segs.filter((_,k)=>hash(k,9,91)<.35).map(s=>[s[2],s[3]]);
+  const lc=[PC[0]+LCd[0],PC[1]+LCd[1]];
+  area(PC[0]-240,PC[1]-160,PC[0]+240,PC[1]+160,(X,Y,i)=>{
+    const dx=X-PC[0],dy=Y-PC[1],sd=rbox(dx,dy,230,150,16);if(sd>0)return;
+    if(sd>-1.6){put(i,10.4,.62,.56,.34,1);return}
+    for(const [hx,hy] of [[-205,-125],[205,-125],[-205,125],[205,125]]){const d=Math.hypot(dx-hx,dy-hy);if(d<6.5){put(i,3,.04,.03,.03,1);return}if(d<12.5){put(i,11.5,.95,.76,.38,3);return}}
+    for(const [vx,vy] of vias){const d=Math.hypot(X-vx,Y-vy);if(d<4){if(d<1.8)put(i,10.6,.05,.05,.04,1);else put(i,11.5,.95,.76,.38,3);return}}
+    let h=11+.03*vn(X*.7,Y*.7,92),r=.06,g=.27,b=.15;
+    if(Math.abs(Math.hypot(X-lc[0],Y-lc[1])-108)<2.4){h+=.35;r=.09;g=.39;b=.2}
+    else for(const s of segs){if(segd(X,Y,s[0],s[1],s[2],s[3])<2.1){h+=.35;r=.09;g=.39;b=.2;break}}
+    put(i,h,r,g,b,2);
+  });
+  // components
+  LED.forEach(([x,y],k)=>{const a=(k*30-90)*D,c=Math.cos(a),s=Math.sin(a);
+    area(x-18,y-18,x+18,y+18,(X,Y,i)=>{const u=(X-x)*c+(Y-y)*s,v=-(X-x)*s+(Y-y)*c,d=Math.hypot(u,v);
+      if(d<8.2){put(i,14.6+5.4*dome(d,8.2),.3,.55,.6,4,.6,8,8+k);return}
+      if(Math.abs(u)<10&&Math.abs(v)<10){put(i,14+.4*smooth(10,8,Math.max(Math.abs(u),Math.abs(v))),.5,.49,.46,1);return}
+      if(Math.abs(u)<15&&Math.abs(v)<5.5)put(i,11.6,.95,.78,.4,3)})});
+  area(lc[0]-36,lc[1]-36,lc[0]+36,lc[1]+36,(X,Y,i)=>{const dx=X-lc[0],dy=Y-lc[1],d=Math.hypot(dx,dy);if(d>34)return;
+    if(d>30){put(i,29+2.5*dome(d-32,2.5),.12,.17,.5,2);return}
+    let h=31.5+.04*Math.sin(d*2.6);const ph=Math.atan2(dy,dx);
+    for(let j=0;j<3;j++){const a=ph-j*TAU/3,dd=Math.abs(d*Math.sin(a));if(d<22&&Math.cos(a)>0&&dd<1.1)h-=.8}
+    put(i,h,.8,.82,.85,8)});
+  {const cx=PC[0]+110,cy=PC[1]-30;area(cx-56,cy-56,cx+56,cy+56,(X,Y,i)=>{const dx=X-cx,dy=Y-cy,ax=Math.abs(dx),ay=Math.abs(dy);
+    if(ax<42&&ay<42){if(Math.hypot(dx+30,dy+30)<5){put(i,13.4,.06,.06,.07,7);return}put(i,14-.8*smooth(40,42,Math.max(ax,ay)),.055,.055,.065,7);return}
+    const side=ax>ay,along=side?dy:dx,out=side?ax:ay;if(out<52&&Math.abs(((along+35)/5)%1-.5)<.24&&Math.abs(along)<36)put(i,11.9+.6*Math.sin((out-42)/10*Math.PI),.82,.82,.84,3)})}
+  {const cx=PC[0]+110,cy=PC[1]+90;area(cx-26,cy-12,cx+26,cy+12,(X,Y,i)=>{const sd=rbox(X-cx,Y-cy,22,8,8);if(sd<0)put(i,11+4*Math.sqrt(Math.min(1,-sd/3)),.8,.81,.84,3)})}
+  for(let j=0;j<10;j++){const x=PC[0]+[-30,-6,18,170,186,150,170,-190,-170,40][j],y=PC[1]+[110,110,110,-110,40,110,-70,30,60,-120][j],vert=j%3===0;
+    area(x-10,y-10,x+10,y+10,(X,Y,i)=>{let u=X-x,v=Y-y;if(vert)[u,v]=[v,u];if(Math.abs(u)>8||Math.abs(v)>3.6)return;const cap=Math.abs(u)>5.2;
+      put(i,12.4+.6*dome(Math.abs(v),3.6),...(cap?[.84,.84,.86]:j%2?[.72,.52,.3]:[.07,.07,.07]),cap?3:7)})}
+  area(PC[0]-70,PC[1]+118,PC[0]+70,PC[1]+140,(X,Y,i)=>{const dx=X-PC[0],dy=Y-PC[1]-129;if(Math.abs(dx)>63||Math.abs(dy)>7)return;
+    const px=((dx+63)/12.6)%1;if(Math.abs(px-.5)<.18&&Math.abs(dy)<2.3){put(i,20.5,.95,.78,.4,3);return}put(i,18,.06,.06,.06,7)});
+  progress(.3);await pause();
+
+  // ---- the bearing plate ----
+  area(BC[0]-170,BC[1]-75,BC[0]+170,BC[1]+75,(X,Y,i)=>{const dx=X-BC[0],dy=Y-BC[1],sd=rbox(dx,dy,160,66,22);if(sd>0)return;
+    let h=9-3*smooth(-2.5,0,sd)+.03*vn(X*.3,Y*3,95),c=[.13,.15,.21];
+    for(let k=0;k<3;k++){const d=Math.hypot(dx-CUPS[k],dy);
+      if(d<30){h=9-4.5*(1-(d/30)**2);c=[.1,.11,.16];break}
+      if(d>33.5&&d<38.5){put(i,8+.6*dome(Math.abs(d-36),2.5),.3,.6,1,4,.7,2.2,20+k);return}}
+    for(const [sx,sy] of [[-140,-46],[140,-46],[-140,46],[140,46]]){const d=Math.hypot(dx-sx,dy-sy);if(d<7.5){const a=Math.atan2(dy-sy,dx-sx),hx=3.6/Math.cos(((a%(TAU/6))+TAU/6)%(TAU/6)-TAU/12);put(i,d<hx?7:10+dome(d,7.5),.7,.72,.75,8);return}}
+    put(i,h,c[0],c[1],c[2],8)});
+
+  // ---- the gear track: a steel rail, a brass rack, a glowing tube ----
+  area(RC[0]-340,RC[1]-60,RC[0]+340,RC[1]+60,(X,Y,i)=>{const dx=X-RC[0],dy=Y-RC[1],sd=rbox(dx,dy,330,52,10);if(sd>0)return;
+    const ax=Math.abs(dx);
+    if(ax>298){const bx=dx>0?315:-315,d=Math.hypot(dx-bx,dy+30),d2=Math.hypot(dx-bx,dy-30);
+      if(dx>0&&Math.hypot(dx-bx,dy)<8.5){put(i,17+5*dome(Math.hypot(dx-bx,dy),8.5),1,.35,.75,4,.7,2.2,32);return}
+      if(d<6||d2<6){put(i,16+2*dome(Math.min(d,d2),6),.2,.22,.5,3);return}
+      put(i,16-2*smooth(-2,0,sd),.86,.66,.3,8);return}
+    if(X>=XS0-38&&X<=XS1+38&&Y<=YP+15&&Y>=YP-2.2){
+      if(Y>YP+2.5){put(i,11,.88,.68,.32,3);return}
+      const u=(X-XS0)/(Math.PI*M)-.5,du=Math.abs(u-Math.round(u)),f=(YP+2.5-Y)/4.5;if(du<.32-.15*f){put(i,11-.3*f*f,.9,.7,.34,3);return}}
+    const ys=RC[1]+24;
+    if(X>=XS0-14&&X<=XS1+14&&Math.abs(Y-ys)<12){
+      if(X>=XS0&&X<=XS1&&Math.abs(Y-ys)<8){const v=(Y-ys)/8;put(i,6+4*Math.sqrt(1-v*v),.5,.17,.39,4,.5,5.6,30,(X-XS0)/(XS1-XS0));return}
+      if(X<XS0||X>XS1){put(i,9+2*dome(Math.abs(Y-ys),12),.86,.66,.3,3);return}
+      put(i,5,.18,.18,.2,1);return}
+    put(i,7-2*smooth(-2,0,sd)+.05*vn(X*.04,Y*2.5,96),.6,.62,.65,8)});
+  progress(.33);await pause();
+
+  // ---- the glass coil's stand: a brass inlet with a glowing reservoir, a cork ring under the flask ----
+  area(VC[0]-20,VC[1]-20,VC[0]+20,VC[1]+20,(X,Y,i)=>{const d=Math.hypot(X-VC[0],Y-VC[1]);if(d>17)return;if(d<11){put(i,22+5*dome(d,11),.45,1,.6,4,.7,1.4,41);return}put(i,18+2*dome(d-14,3),.9,.7,.34,3)});
+  area(CO.B[0]-50,CO.B[1]-50,CO.B[0]+50,CO.B[1]+50,(X,Y,i)=>{const d=Math.hypot(X-CO.B[0],Y-CO.B[1]);if(d<30||d>44)return;put(i,2+5*dome(d-37,7)+.3*vn(X*.8,Y*.8,97),.66,.48,.3,1)});
+
+  // ---- a coffee mug ----
+  area(MUG[0]-110,MUG[1]-80,MUG[0]+80,MUG[1]+80,(X,Y,i)=>{const dx=X-MUG[0],dy=Y-MUG[1],d=Math.hypot(dx,dy);
+    if(d<60){put(i,48+.2*Math.sin(d*.9),.07,.035,.02,2);return}
+    if(d<73){put(i,56+3*dome(Math.abs(d-66.5),6.5),.86,.82,.76,2);return}
+    const hc=at(MUG,200,88),hd=Math.hypot(X-hc[0],Y-hc[1]);if(hd<30&&hd>18&&d>70)put(i,32+10*dome(Math.abs(hd-24),6),.86,.82,.76,2)});
+
+  // ---- a spool of copper wire, lying on its side, and the loose end ----
+  area(SPOOL[0]-60,SPOOL[1]-60,SPOOL[0]+60,SPOOL[1]+60,(X,Y,i)=>{const dx=X-SPOOL[0],dy=Y-SPOOL[1],ax=Math.abs(dx);
+    if(Math.abs(dy)>45&&Math.abs(dy)<56&&ax<44){put(i,44+Math.sqrt(44*44-dx*dx)*.9,.72,.56,.36,7);return}
+    if(Math.abs(dy)<=45&&ax<34){const k=Math.floor(dy/2.4);put(i,40+Math.sqrt(34*34-dx*dx)*.9+.5*Math.abs(Math.sin(dy*1.31)),.95,(k%2?.56:.5),.36,3);return}});
+  {const P=[[SPOOL[0]-20,SPOOL[1]+40],[SPOOL[0]-50,SPOOL[1]+80],[SPOOL[0]-40,SPOOL[1]+130],[SPOOL[0]-80,SPOOL[1]+165],[SPOOL[0]-130,SPOOL[1]+160]];
+   area(SPOOL[0]-140,SPOOL[1]+20,SPOOL[0],SPOOL[1]+180,(X,Y,i)=>{if(Math.hypot(X-SPOOL[0],Y-SPOOL[1])<60)return;let d=9;for(let k=1;k<P.length;k++)d=Math.min(d,segd(X,Y,...P[k-1],...P[k]));if(d<1.7)put(i,2+2*dome(d,1.7),.95,.56,.36,3)})}
+
+  // ---- tweezers ----
+  {const T0=[1262,1062],T1=[1474,958],L=Math.hypot(T1[0]-T0[0],T1[1]-T0[1]),ux=(T1[0]-T0[0])/L,uy=(T1[1]-T0[1])/L;
+   area(1250,940,1490,1080,(X,Y,i)=>{const px=X-T0[0],py=Y-T0[1],s=(px*ux+py*uy)/L,v=-px*uy+py*ux;if(s<0||s>1)return;
+     const off=11*Math.sin(Math.PI*Math.min(1,s*1.05))**.8+.9,hw=5*(1-s)+1.3;
+     for(const sg of [-1,1]){const d=Math.abs(v-sg*off);if(d<hw){put(i,3.4+2.4*dome(d,hw)-(s>.3&&s<.5&&Math.abs(Math.sin(s*L*.9))<.25?.5:0),.74,.76,.8,8);return}}})}
+
+  // ---- loose screws and spare gears ----
+  for(const [sx,sy,sa] of [[880,1065,.3],[944,1090,2.1],[1150,1062,1.2],[1590,1010,2.8],[1398,722,.7],[205,870,1.9],[760,380,2.5],[905,180,.2],[1250,140,1.6],[1480,1100,2.3],[650,1080,.9]]){
+    const c=Math.cos(sa),s=Math.sin(sa);
+    area(sx-24,sy-24,sx+24,sy+24,(X,Y,i)=>{const u=(X-sx)*c+(Y-sy)*s,v=-(X-sx)*s+(Y-sy)*c;
+      if(u>-16&&u<-10&&Math.abs(v)<7){put(i,2+5*dome(Math.abs(v),7)+(Math.abs(v)<1?-.8:0),.78,.8,.84,3);return}
+      if(u>=-10&&u<16&&Math.abs(v)<3.4){put(i,1.8+3*dome(Math.abs(v),3.4)+.5*Math.abs(Math.sin(u*1.5+v*.4))-(u>12?(u-12)*.6:0),.74,.76,.8,3)}})}
+  for(const [gx,gy,N,mm] of [[870,250,24,1.6],[1290,1085,18,1.8],[90,820,28,1.5],[1590,660,30,1.4],[1110,1110,14,1.6]]){
+    const R=N*mm/2+mm+1;area(gx-R,gy-R,gx+R,gy+R,(X,Y,i)=>{gearPx(X-gx,Y-gy,i,{N,m:mm,h:2.2,col:GILT,K:4})})}
+  progress(.36);await pause();
+}
+
+// ---------- the loose parts ----------
+const parts=[];
+function part(name,w,h,gen,o={}){const p=obj(name,w,h,o);O=p;gen(p);parts.push(p);return p}
+const square=(R)=>2*Math.ceil(R+2);
+function wheel(name,t,o={}){
+  const rt=t.N*M/2+M,n=square(rt);
+  return part(name,n,n,p=>area(0,0,n,n,(X,Y,i)=>gearPx(X-n/2,Y-n/2,i,{N:t.N,m:M,h:t.kind==='barrel'?5:3,col:t.kind==='escape'?STEEL:GILT,kind:t.kind||'wheel'})),
+    Object.assign({px:n/2,py:n/2,x:WC[0]+t.p[0],y:WC[1]+t.p[1],lift:7},o));
+}
+// A part drawn in desk coordinates over a box; it does not move.
+function fixed(name,x0,y0,x1,y1,fn,o={}){const w=Math.ceil(x1-x0),h=Math.ceil(y1-y0);return part(name,w,h,p=>area(x0,y0,x1,y1,fn,x0,y0),Object.assign({px:0,py:0,x:x0,y:y0},o))}
+
+function buildParts(){
+  const P={};
+  P.barrel=wheel('Barrel',TR.barrel);P.center=wheel('Centre wheel',TR.center);P.third=wheel('Third wheel',TR.third);
+  P.fourth=wheel('Fourth wheel',TR.fourth);P.escape=wheel('Escape wheel',TR.escape);
+  // the pallet fork: a lever toward the balance, two arms with ruby stones toward the escape wheel
+  P.pallet=part('Pallet fork',100,70,p=>area(0,0,100,70,(X,Y,i)=>{const x=X-50,y=Y-35;
+    for(const sg of [-1,1]){const sx=-19,sy=sg*21;if(Math.abs(x-sx)<3&&Math.abs(y-sy)<5.5){put(i,3,1,.18,.25,4,.6);return}}
+    let d=Math.min(segd(x,y,0,0,34,0),segd(x,y,0,0,-16,-20),segd(x,y,0,0,-16,20));
+    const fork=x>30&&x<44&&Math.abs(y)<7&&!(x>36&&Math.abs(y)<3);
+    if(d<3.2||fork||Math.hypot(x,y)<6.5){put(i,2.4+.5*dome(Math.min(d,3.2),3.2)+(Math.hypot(x,y)<2.5?1.5:0),...STEEL,3);return}}),
+    {px:50,py:35,x:WC[0]+TR.pallet.p[0],y:WC[1]+TR.pallet.p[1],lift:7.5});
+  // the balance: a gilt ring with timing screws, one bar across
+  P.balance=part('Balance',140,140,p=>area(0,0,140,140,(X,Y,i)=>{const x=X-70,y=Y-70,r=Math.hypot(x,y),ph=Math.atan2(y,x);
+    const a=ph*14/TAU,da=Math.abs(a-Math.round(a))*TAU/14,sd=Math.hypot(r*Math.cos(da)-62,r*Math.sin(da));
+    if(sd<3.4){put(i,4+2.4*dome(sd,3.4),.96,.8,.42,3);return}
+    if(r>51&&r<59.5){put(i,3.5+.6*dome(Math.abs(r-55.2),4.3),...GILT,3);return}
+    if((Math.abs(y)<3.2&&r<52)||r<8.5){put(i,3.2+(r<4?2.2*dome(r,4):0),...(r<4?[1,.2,.26]:GILT),r<4?4:3,.6);return}}),
+    {px:70,py:70,x:WC[0]+TR.balance.p[0],y:WC[1]+TR.balance.p[1],lift:7.5});
+  // the hairspring: a blued spiral, 4 px from turn to turn
+  P.spring=part('Hairspring',100,100,p=>area(0,0,100,100,(X,Y,i)=>{const x=X-50,y=Y-50,r=Math.hypot(x,y);
+    if(r<6){put(i,2+dome(r,6),...STEEL,3);return}if(r>46.5)return;
+    const b=4/TAU,ph=(Math.atan2(y,x)+TAU)%TAU;let v=9;for(let n=0;n<12;n++){const rr=8+b*(ph+TAU*n);if(rr>46)break;v=Math.min(v,Math.abs(r-rr))}
+    if(v<.85)put(i,1.6,...BLUED,3)}),
+    {px:50,py:50,x:WC[0]+TR.balance.p[0],y:WC[1]+TR.balance.p[1],lift:9});
+  // bridges over the train and the balance: grained stripes (Côtes de Genève), polished bevels, jewels, blued screws
+  const bridge=(name,pts,pads,screws,hw)=>{
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs)-30,y0=Math.min(...ys)-30,x1=Math.max(...xs)+30,y1=Math.max(...ys)+30;
+    return fixed(name,WC[0]+x0,WC[1]+y0,WC[0]+x1,WC[1]+y1,(X,Y,i)=>{const x=X-WC[0],y=Y-WC[1];
+      let sd=1e9;for(let k=1;k<pts.length;k++){const t=segt(x,y,...pts[k-1],...pts[k]);sd=Math.min(sd,segd(x,y,...pts[k-1],...pts[k])-(hw[0]+(hw[1]-hw[0])*((k-1+t)/(pts.length-1))))}
+      for(const [px,py,R] of pads)sd=Math.min(sd,Math.hypot(x-px,y-py)-R);
+      if(sd>0)return;
+      for(const [px,py] of pads){const d=Math.hypot(x-px,y-py);if(d<5.5){put(i,9+3.4*dome(d,5.5),...RUBY,4,.6);return}if(d<8.5){put(i,9.6+.6*dome(d-7,1.5),.96,.8,.44,3);return}}
+      for(const [px,py,sa] of screws){const d=Math.hypot(x-px,y-py);if(d<7){const u=(x-px)*Math.cos(sa)+(y-py)*Math.sin(sa);if(Math.abs(u)<1.1&&d<6){put(i,9.4,.05,.07,.15,1);return}put(i,9+2.6*dome(d,7),...BLUED,3);return}}
+      if(sd>-2.6){put(i,9-1.6*(1-(-sd/2.6)),.95,.78,.42,3);return}
+      const st=Math.abs(Math.sin(((X*.866+Y*.5)/16)*Math.PI));put(i,9+.35*st,GILT[0]*(.9+.1*st),GILT[1]*(.9+.1*st),GILT[2]*(.9+.1*st),8)},{lift:7});
+  };
+  const A1=[212,-78],A2=[176,152];
+  P.train=bridge('Train bridge',[A1,TR.third.p,TR.fourth.p,TR.escape.p,A2],[[...TR.third.p,15],[...TR.fourth.p,15],[...TR.escape.p,13],[...TR.pallet.p,0]],[[...A1,.6],[...A2,2]],[11,11]);
+  const foot=at([0,0],96,226);
+  P.cock=bridge('Balance cock',[TR.balance.p,foot],[[...TR.balance.p,19],[...foot,17]],[[...foot,1.2]],[12,18]);
+  // the hand: blued steel, a counterweight, a hollow moon near the tip with a faint glowing inlay
+  P.hand=part('Hand',270,40,p=>area(0,0,270,40,(X,Y,i)=>{const x=X-24,y=Y-20,ay=Math.abs(y),HB=[.2,.36,.88];
+    const hub=Math.hypot(x,y),moon=Math.hypot(x-198,y),cw=Math.hypot(x+13,y);
+    if(hub<4.5){put(i,6+2.6*dome(hub,4.5),...RUBY,4,.6);return}
+    if(hub<13){put(i,3.4+1.8*dome(hub,13),...HB,3);return}
+    if(moon<8){put(i,2.4+.9*dome(moon,8),1,.72,.35,4,.7,1.4,5);return}
+    if(moon<13.5){put(i,1.8+1.6*dome(Math.abs(moon-10.75),2.9),...HB,3);return}
+    if(cw<10){put(i,1.8+1.4*dome(cw,10),...HB,3);return}
+    let hw=x<-4?3.2:x<188?4.4-1.8*(x/188):x<240?(x<209?2.6:2.6*(240-x)/31):0;if(x>-14&&x<0)hw=3.4;
+    if(ay<hw)put(i,1.4+1.6*dome(ay,hw),...HB,3)}),
+    {px:24,py:20,x:WC[0],y:WC[1],lift:22});
+  // the gear track's pinion: steel, with a magenta gem at its heart
+  P.pinion=part('Pinion',52,52,p=>area(0,0,52,52,(X,Y,i)=>{const x=X-26,y=Y-26,r=Math.hypot(x,y);
+    if(r<6.5){put(i,5+3.5*dome(r,6.5),1,.4,.8,4,.6,2.6,31);return}
+    if(r<9.5){put(i,5.5,.95,.8,.44,3);return}
+    gearPx(x,y,i,{N:20,m:M,h:5,col:STEEL,kind:'pinion'})}),{px:26,py:26,x:XS0,y:YP-20,lift:7});
+  // three chrome balls
+  P.balls=[0,1,2].map(k=>part('Ball '+(k+1),40,40,p=>area(0,0,40,40,(X,Y,i)=>{const r=Math.hypot(X-20,Y-20);if(r<18)put(i,18+18*dome(r,18),.86,.87,.9,3)}),{px:20,py:20,x:BC[0]+CUPS[k],y:BC[1],lift:4.5}));
+  // the glass coil, and the green liquid that fills it (drawn on top, only where it has reached)
+  const cx0=Math.min(VC[0]-CO.r0-CO.b*CO.tm,CO.B[0]-CO.R)-12,cy0=Math.min(VC[1]-150,CO.B[1]-CO.R)-12,cx1=VC[0]+150,cy1=Math.max(VC[1]+150,CO.B[1]+CO.R)+12;
+  P.coil=fixed('Glass coil',cx0,cy0,cx1,cy1,(X,Y,i)=>{const c=coilAt(X,Y);if(!c)return;const [d,,k]=c;
+    if(k===2){put(i,CO.R*.9+CO.R*.95*dome(d,CO.R),.88,.97,1,6,0,0,0,0,1);return}
+    put(i,CO.hw+CO.hw*dome(d,CO.hw),.88,.97,1,6,0,0,0,0,1)},{noCast:1,glass:{tint:[.8,.95,.9],T:.8}});
+  P.liquid=fixed('Liquid',cx0,cy0,cx1,cy1,(X,Y,i)=>{const c=coilAt(X,Y);if(!c)return;const [d,t,k]=c;const R=k===2?CO.R-4:CO.hwi;if(d>=R)return;
+    put(i,(k===2?CO.R*.9+CO.R*.85*dome(d,R):CO.hw+(CO.hw-1.5)*dome(d,R)),.35,1,.55,4,.8,1.1,40,t)},{noCast:1});
+  // the loupe: a lens that magnifies the board under it, a brass rim, a black handle
+  const HE=[1440,650],HS=at(LOUPE,108,80);
+  P.loupe=fixed('Loupe',LOUPE[0]-90,LOUPE[1]-90,LOUPE[0]+90,HE[1]+16,(X,Y,i)=>{const d=Math.hypot(X-LOUPE[0],Y-LOUPE[1]);
+    if(d<68){put(i,10+7*dome(d,68),.92,.97,1,6,0,0,0,0,1);return}
+    if(d<79){put(i,10+5*dome(Math.abs(d-73.5),5.5),.92,.72,.36,3);return}
+    const s=segd(X,Y,...HS,...HE),t=segt(X,Y,...HS,...HE);if(s<11){put(i,6+6*dome(s,11),...(t<.18?[.92,.72,.36]:[.05,.045,.045]),t<.18?3:2)}},
+    {noCast:1,glass:{tint:[.92,.97,1],T:.9},gm:[LOUPE[0],LOUPE[1],1.8]});
+  // the desk lamp, reaching in from the corner: cast base, chrome arms with springs, an enamel shade
+  P.lamp=fixed('Desk lamp',0,0,700,360,(X,Y,i)=>{const {base,el,hd}=LAMP;
+    const d=Math.hypot(X-hd[0],Y-hd[1]);
+    if(d<92){
+      if(d<18){put(i,344+8*dome(d,18),.9,.72,.36,3);return}
+      const ph=Math.atan2(Y-hd[1],X-hd[0]),a=ph*10/TAU,da=Math.abs(a-Math.round(a))*TAU/10;if(Math.hypot(d*Math.cos(da)-38,d*Math.sin(da))<3.6){put(i,316,.02,.02,.02,1);return}
+      if(d>86){put(i,300+3*dome(d-89,3),.85,.86,.88,3);return}
+      put(i,300+44*Math.pow(1-d/92,.7),.07,.22,.15,2);return}
+    if(Math.hypot(X-el[0],Y-el[1])<15){const e=Math.hypot(X-el[0],Y-el[1]);put(i,250+6*dome(e,15)+.6*Math.cos(Math.atan2(Y-el[1],X-el[0])*24),.08,.08,.09,2);return}
+    const arm=(A,B,za,zb,hw,off,spring)=>{const L=Math.hypot(B[0]-A[0],B[1]-A[1]),ux=(B[0]-A[0])/L,uy=(B[1]-A[1])/L,px=X-A[0],py=Y-A[1],s=(px*ux+py*uy)/L,v=-px*uy+py*ux-off;
+      if(s<0||s>1||Math.abs(v)>=hw)return false;const z=za+(zb-za)*s+hw*dome(Math.abs(v),hw)*(spring?.55+.45*Math.abs(Math.sin(s*L*.8)):1);put(i,z,...(spring?[.7,.72,.76]:[.84,.85,.88]),3);return true};
+    if(arm(el,hd,248,300,6.5,0)||arm(el,hd,236,286,4.2,13,1)||arm(base,el,70,248,7,0)||arm(base,el,60,236,4.2,14,1))return;
+    const b=Math.hypot(X-base[0],Y-base[1]);if(b<74){if(b<26){put(i,26+4*dome(b,26),.84,.85,.88,3);return}put(i,14+10*dome(b,74),.07,.2,.14,2)}},{noCast:1});
+  return P;
+}
+
+// ---------- baked facts and weights ----------
+// The CPU only paints height, colour and material. Facing, dents, horizons and the 39 weights are written on the GPU (BAKE below).
+function tallest(o){let mz=0;for(let i=0;i<o.w*o.h;i++)if(o.mat[i]&&o.z[i]>mz)mz=o.z[i];o.maxz=mz}
+
+// ---------- GPU ----------
+const cv=$('cv');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+const HEAD=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;precision highp usampler2D;
+#define NO ${NO}
+#define NPL ${NPL}
+`;
+const VSF=`#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const VSQ=`#version 300 es
+uniform vec4 RECT;uniform vec2 VP;uniform float DZ;
+void main(){int i=gl_VertexID;vec2 c=vec2(float(i==1||i==2||i==4),float(i==2||i==4||i==5));gl_Position=vec4((RECT.xy+c*RECT.zw)/VP*2.-1.,DZ,1.);}`;
+// 1. Scene map: which part is on top at each pixel, where its nets sit in the atlas, how high it is.
+const FSG=HEAD+`
+uniform sampler2DArray B;uniform vec2 CEN,PV,CS,SZ;uniform ivec2 SLOT;uniform float LIFT;uniform uint ID;uniform vec4 CH[64];
+out uvec4 o;
+void main(){
+  vec2 d=gl_FragCoord.xy-CEN,l=vec2(CS.x*d.x+CS.y*d.y,-CS.y*d.x+CS.x*d.y)+PV;
+  if(l.x<0.||l.y<0.||l.x>=SZ.x||l.y>=SZ.y)discard;
+  ivec2 ap=SLOT+ivec2(l);float zl=texelFetch(B,ivec3(ap,3),0).a;if(zl<-.5)discard;
+  vec4 c=texelFetch(B,ivec3(ap,7),0);vec4 k=CH[int(c.x+.5)];if(k.w>.5&&c.y>k.y)discard;      // liquid that has not arrived yet
+  o=uvec4(ID,uint(ap.x),uint(ap.y),uint(max(0.,(zl+LIFT)*64.)));
+}`;
+// 2. Every pixel runs its net for the lamp, the fill light and the loaders' small lights.
+const FSL=HEAD+`
+uniform usampler2D G;uniform sampler2DArray A,B;
+uniform vec4 L0,L1,SPOT;uniform vec3 C0,C1;uniform vec2 PW,RR,WH;uniform float SPIN,MAXH,AMB;
+uniform vec4 ROT[NO],GT[NO],GM[NO],CH[64],PLT[NPL];uniform vec3 PCO[NPL];uniform int NP;
+layout(location=0) out vec4 oB;layout(location=1) out vec4 oD;layout(location=2) out vec4 oE;
+struct Net{vec4 w0,w1,w2,w3,rr,gg,bb,b3,em,h0,h1,ct;vec2 cs;};
+Net fetchNet(ivec2 ap,vec2 cs){Net t;t.w0=texelFetch(A,ivec3(ap,0),0);t.w1=texelFetch(A,ivec3(ap,1),0);t.w2=texelFetch(A,ivec3(ap,2),0);t.w3=texelFetch(A,ivec3(ap,3),0);
+  t.rr=texelFetch(B,ivec3(ap,0),0);t.gg=texelFetch(B,ivec3(ap,1),0);t.bb=texelFetch(B,ivec3(ap,2),0);t.b3=texelFetch(B,ivec3(ap,3),0);
+  t.h0=texelFetch(B,ivec3(ap,4),0);t.h1=texelFetch(B,ivec3(ap,5),0);t.em=texelFetch(B,ivec3(ap,6),0);t.ct=texelFetch(B,ivec3(ap,7),0);t.cs=cs;return t;}
+float chan(vec4 ct){vec4 k=CH[int(ct.x+.5)];return k.x*(k.w>.5?1.:smoothstep(ct.y-k.z,ct.y+k.z,k.y));}
+vec3 loc(Net t,vec3 d){return vec3(t.cs.x*d.x+t.cs.y*d.y,-t.cs.y*d.x+t.cs.x*d.y,d.z);}
+float hz(Net t,int i){return i<4?t.h0[i]:t.h1[i-4];}
+float selfGate(Net t,vec3 d){float pl=length(d.xy);if(pl<.5)return 1.;float a=atan(d.y,d.x)/.78539816;if(a<0.)a+=8.;int i0=int(floor(a))%8;return clamp(.5+(d.z/pl-mix(hz(t,i0),hz(t,(i0+1)%8),fract(a)))*3.,0.,1.);}
+// Live shadows: walk toward the light over the scene map. Steps bunch up near the pixel, where small parts cast.
+float liveGate(vec2 pc,float zz,vec3 L){
+  vec2 dxy=L.xy-pc;float dist=length(dxy);if(L.z<=zz)return 0.;if(dist<1.)return 1.;
+  float tMax=min(1.,(MAXH-zz)/(L.z-zz));if(tMax<=0.)return 1.;float g=1.;
+  for(int k=1;k<=32;k++){
+    float f=float(k)/32.,t=tMax*f*f,s=dist*t;if(s<1.5)continue;
+    vec2 q=pc+dxy*t;if(q.x<0.||q.y<0.||q.x>=WH.x||q.y>=WH.y)break;
+    uvec4 gq=texelFetch(G,ivec2(q),0);if(ROT[gq.x].z>.5)continue;
+    float hq=float(gq.w)/64.,ray=zz+(L.z-zz)*t;g=min(g,clamp(.5+(ray+.6+s*.01-hq)/(1.+s*.05),0.,1.));
+  }
+  return g;
+}
+void fire(Net t,vec3 d,float g,vec3 k,inout vec3 dif,inout vec3 all){
+  vec4 x=vec4(loc(t,d)*inversesqrt(max(dot(d,d),1e-6)),1.);
+  vec4 a=max(vec4(dot(t.w0,x),dot(t.w1,x),dot(t.w2,x),dot(t.w3,x)),0.);a*=a;a.xyz*=g;
+  dif+=k*vec3(t.rr.x,t.gg.x,t.bb.x)*a.x;all+=k*vec3(dot(t.rr,a),dot(t.gg,a),dot(t.bb,a));
+}
+void shade(Net t,vec2 pc,float zz,bool live,inout vec3 dif,inout vec3 all){
+  for(int j=0;j<2;j++){
+    vec4 L=j==0?L0:L1;float pw=j==0?PW.x:PW.y;if(pw<=0.)continue;
+    vec3 d=vec3(L.xy-pc,L.z-zz);float sp=1.;
+    if(j==0)sp=mix(.05,1.,smoothstep(SPOT.w,SPIN,dot(-normalize(d),SPOT.xyz)));
+    float g=selfGate(t,loc(t,d));if(j==0&&live&&g>0.)g=min(g,liveGate(pc,zz,L.xyz));
+    fire(t,d,g,(j==0?C0:C1)*pw*sp*(2.5/(1.+dot(d,d)/(j==0?RR.x:RR.y))),dif,all);
+  }
+  for(int j=0;j<NPL;j++){
+    if(j>=NP)break;
+    vec4 b=PLT[j];vec2 dxy=b.xy-pc;float r2=dot(dxy,dxy);if(r2>b.w*b.w)continue;
+    vec3 d=vec3(dxy,b.z-zz);if(d.z<=0.)continue;float f=1.-sqrt(r2)/b.w;
+    fire(t,d,selfGate(t,loc(t,d)),PCO[j]*f*f,dif,all);
+  }
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);uvec4 g=texelFetch(G,p,0);
+  if(g.x==0u){oB=vec4(0.);oD=vec4(0.,0.,0.,1.);oE=vec4(0.);return;}
+  int id=int(g.x);ivec2 ap=ivec2(g.yz);float zz=float(g.w)/64.;vec2 pc=vec2(p)+.5;
+  Net t=fetchNet(ap,ROT[id].xy);vec3 em=t.em.rgb*chan(t.ct),dif=t.b3.rgb*AMB+em,all=dif;vec4 gt=GT[id];
+  if(gt.a>0.&&t.ct.z>.5){
+    // glass: its own net gives the highlights; through it we see the desk, bent, and for the loupe enlarged
+    shade(t,pc,zz,false,dif,all);
+    vec3 nl=normalize(t.w0.xyz+vec3(0.,0.,1e-4));vec2 ns=vec2(t.cs.x*nl.x-t.cs.y*nl.y,t.cs.y*nl.x+t.cs.x*nl.y);
+    vec4 gm=GM[id];vec2 q=clamp(gm.xy+(pc-gm.xy)/gm.z+ns*zz*.3,vec2(.5),WH-.5);
+    Net f=fetchNet(ivec2(q),vec2(1.,0.));vec3 fe=f.em.rgb*chan(f.ct),fd=f.b3.rgb*AMB+fe,fa=fd;
+    shade(f,q,f.b3.a,true,fd,fa);
+    dif+=gt.rgb*gt.a*fd;all+=gt.rgb*gt.a*fa;
+  }else shade(t,pc,zz,true,dif,all);
+  oB=vec4(min(dif*.5,vec3(1.)),ROT[id].z>.5?0.:clamp(zz/96.,0.,1.));
+  oD=vec4(all,1.);
+  oE=vec4(min(em*.5,vec3(1.)),1.);
+}`;
+// 3. Bounced light: each pixel looks in 8 directions on a blurred copy of last frame's light, and runs it through its own net.
+const FSF=HEAD+`
+uniform usampler2D G;uniform sampler2DArray A,B;uniform sampler2D LS,LE;
+uniform float BS;uniform vec4 ROT[NO];uniform vec2 WH;
+out vec4 o;
+const float DS[8]=float[8](3.,6.,12.,24.,48.,96.,192.,384.);
+vec4 w0,w1,w2,w3,rr,gg,bb;vec2 cs;
+vec3 net(vec3 v){vec4 x=vec4(cs.x*v.x+cs.y*v.y,-cs.y*v.x+cs.x*v.y,v.z,1.);vec4 a=max(vec4(dot(w0,x),dot(w1,x),dot(w2,x),dot(w3,x)),0.);a*=a;a.y*=.5;a.z*=.1;return vec3(dot(rr,a),dot(gg,a),dot(bb,a));}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy)*2+1;uvec4 g=texelFetch(G,p,0);
+  if(g.x==0u){o=vec4(0.);return;}
+  ivec2 ap=ivec2(g.yz);float zz=float(g.w)/64.;cs=ROT[int(g.x)].xy;
+  w0=texelFetch(A,ivec3(ap,0),0);w1=texelFetch(A,ivec3(ap,1),0);w2=texelFetch(A,ivec3(ap,2),0);w3=texelFetch(A,ivec3(ap,3),0);
+  rr=texelFetch(B,ivec3(ap,0),0);gg=texelFetch(B,ivec3(ap,1),0);bb=texelFetch(B,ivec3(ap,2),0);
+  vec3 nl=normalize(w0.xyz+vec3(0.,0.,1e-4)),n=vec3(cs.x*nl.x-cs.y*nl.y,cs.y*nl.x+cs.x*nl.y,nl.z),alb=vec3(rr.x,gg.x,bb.x);
+  vec3 ind=vec3(0.),gw=vec3(0.);vec2 pc=vec2(p);
+  for(int k=0;k<8;k++){
+    float an=float(k)*.78539816+.3927;vec2 dir=vec2(cos(an),sin(an));float ms=-1e9;vec3 Lk=vec3(0.),vs=vec3(0.);
+    for(int m=0;m<8;m++){
+      float d=DS[m];vec2 uv=(pc+dir*d)/WH;float lod=log2(d)-.5;vec4 s=textureLod(LS,uv,lod);float hs=s.a*96.,sl=(hs-zz-.8)/d;
+      float vis=clamp(1.-(ms-sl)*3.,0.,1.);ms=max(ms,sl);
+      vec3 v=normalize(vec3(dir*d,hs-zz-.8));
+      vec3 rad=s.rgb*2.*vis*smoothstep(-.05,.3,dot(n,v));
+      Lk+=rad;vs+=v*(rad.r+rad.g+rad.b+1e-4);
+      gw+=textureLod(LE,uv,lod).rgb*2.*(.5+.5*max(0.,dot(n,v)))*vis;
+    }
+    ind+=Lk*net(normalize(vs+vec3(0.,0.,1e-4)));
+  }
+  o=vec4((ind*.3+alb*gw*.6)*BS,1.);
+}`;
+// 3b. Full resolution again: direct light plus the half-size bounce, and the copy the next frame bounces from.
+const FSC=HEAD+`
+uniform sampler2D D,DD,I;uniform vec2 WH;
+layout(location=0) out vec4 o;layout(location=1) out vec4 oN;
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);vec3 ind=texture(I,gl_FragCoord.xy/WH).rgb;vec4 dd=texelFetch(DD,p,0);
+  o=vec4(texelFetch(D,p,0).rgb+ind,1.);oN=vec4(min(dd.rgb+ind*.5,vec3(1.)),dd.a);
+}`;
+// 4. To the screen: the camera's crop of the desk, glow around bright things, a filmic curve.
+const FSS=HEAD+`
+uniform sampler2D F;uniform vec2 V,WH;uniform vec4 CAM;uniform float EXPO,TIME;out vec4 o;
+vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){
+  vec2 s=gl_FragCoord.xy/V,w=vec2(CAM.x+(s.x*2.-1.)*CAM.z,CAM.y+((1.-s.y)*2.-1.)*CAM.w),uv=w/WH;
+  vec3 c=texture(F,uv).rgb;
+  vec3 b=textureLod(F,uv,2.5).rgb*.4+textureLod(F,uv,4.).rgb*.35+textureLod(F,uv,5.5).rgb*.3+textureLod(F,uv,7.).rgb*.25;
+  c+=max(b-.7,0.)*.5;
+  vec2 q=s-.5;c*=1.-.6*dot(q,q);
+  c=pow(aces(c*EXPO),vec3(1./2.2));
+  c+=(fract(sin(dot(gl_FragCoord.xy+TIME,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+  o=vec4(c,1.);
+}`;
+
+// 0a. The desk's oak, painted on the GPU where no part was painted: same hash and noise as the page's JavaScript.
+const WOOD=HEAD+`
+uniform sampler2D UZ,UA,UX;uniform float SEAMS[64];uniform vec4 SCR[26];uniform ivec2 DSK;
+layout(location=0) out vec4 oZ;layout(location=1) out vec4 oA;layout(location=2) out vec4 oX;
+float hsh(int x,int y,int s){uint h=uint(x)*374761393u+uint(y)*668265263u+uint(s)*982451653u;h=(h^(h>>13u))*1274126177u;h^=h>>16u;return float(h)/4294967296.;}
+float vn(float x,float y,int s){float xi=floor(x),yi=floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3.-2.*xf),v=yf*yf*(3.-2.*yf);int X=int(xi),Y=int(yi);
+  float a=hsh(X,Y,s),b=hsh(X+1,Y,s),c=hsh(X,Y+1,s),d=hsh(X+1,Y+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+float fbm(float x,float y,int s){return vn(x,y,s)*.5+vn(x*2.03,y*2.03,s+7)*.25+vn(x*4.1,y*4.1,s+13)*.125+vn(x*8.3,y*8.3,s+19)*.0625;}
+float segd(vec2 p,vec2 a,vec2 b){vec2 d=b-a;float t=clamp(dot(p-a,d)/dot(d,d),0.,1.);return length(p-a-t*d);}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);vec4 ua=texelFetch(UA,p,0);
+  if(p.x>=DSK.x||p.y>=DSK.y||ua.a>.5){oZ=texelFetch(UZ,p,0);oA=ua;oX=texelFetch(UX,p,0);return;}
+  float x=float(p.x),y=float(p.y);int k=p.y/144;float fy=y-float(k*144);
+  int b=0;for(int j=0;j<7;j++){if(SEAMS[k*8+b+1]<=x)b++;}
+  float s0=SEAMS[k*8+b],s1=SEAMS[k*8+b+1],bu=x-s0,bs=hsh(k,b,5),e=min(min(fy,143.-fy),min(x-s0,s1-1.-x));
+  float g=fy+16.*fbm(bu*.0026,fy*.018+bs*9.,31)+bs*40.,rings=.5+.5*sin(g*.5+fbm(bu*.008,fy*.05,33)*7.);
+  float pore=vn(bu*.6,fy*2.4,35),tone=.78+.34*bs,kn=0.;
+  for(int j=0;j<2;j++){if(hsh(k,b,40+j)<.45){float kx=s0+60.+hsh(k,b,42+j)*(s1-s0-120.),ky=float(k*144)+30.+hsh(k,b,44+j)*84.,dd=length(vec2((x-kx)*.55,y-ky));if(dd<26.)kn=max(kn,1.-dd/26.);}}
+  float f=(.76+.24*rings)*(.9+.1*pore)*(1.-.55*kn*kn)*(1.-.25*kn*(.5+.5*sin(kn*40.)));
+  float h=1.4*sqrt(clamp((e-1.2)/3.,0.,1.))+.16*rings+.1*pore-.4*kn;
+  if(e<1.2){h=.15;f=.35;}
+  vec3 c=vec3(.5,.32,.19)*tone*f;vec2 P=vec2(x,y)+.5;
+  for(int j=0;j<26;j++){if(segd(P,SCR[j].xy,SCR[j].zw)<.7){h-=.22;c*=1.18;}}
+  float d=length(P-vec2(1800.,1105.));c*=1.-.45*exp(-(d-50.)*(d-50.)/5.)-(d<50.?.12:0.);
+  oZ=vec4(h,0.,0.,0.);oA=vec4(c,7.);oX=vec4(0.);
+}`;
+// 0. The bake: one pass per object writes every pixel's net from its painted height, colour and material.
+// Same rules as the Scene demo: facing from the height map, dents from a box blur, horizons in 8 directions out to 24 px.
+const BAKE=HEAD+`
+uniform sampler2D RZ,RA,RX;uniform ivec4 SL;uniform vec4 R1[9],R2[9],R3[9];uniform ivec2 OFF[96];uniform float TT[12];uniform int NT,PASS;
+layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;
+layout(location=4) out vec4 o4;layout(location=5) out vec4 o5;layout(location=6) out vec4 o6;layout(location=7) out vec4 o7;
+bool inS(ivec2 q){return q.x>=SL.x&&q.y>=SL.y&&q.x<SL.x+SL.z&&q.y<SL.y+SL.w;}
+float Z(ivec2 q){return inS(q)?texelFetch(RZ,q,0).r:0.;}
+float lin(float c){return c<=.04045?c/12.92:pow((c+.055)/1.055,2.4);}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);vec4 ra=texelFetch(RA,p,0);int m=int(ra.a+.5);
+  o0=o1=o2=o3=o4=o5=o6=o7=vec4(0.);
+  if(m==0){if(PASS==0)o7=vec4(0.,0.,0.,-1.);return;}
+  vec2 rz=texelFetch(RZ,p,0).rg;vec4 rx=texelFetch(RX,p,0);float zi=rz.r;
+  if(PASS==1){
+    float h[8];
+    for(int d=0;d<8;d++){float mm=-1.;for(int k=0;k<12;k++){if(k>=NT)break;ivec2 q=p+OFF[d*12+k];if(!inS(q))break;mm=max(mm,(Z(q)-zi)/TT[k]);}h[d]=mm;}
+    o0=vec4(h[0],h[1],h[2],h[3]);o1=vec4(h[4],h[5],h[6],h[7]);
+    vec3 A=vec3(lin(ra.r),lin(ra.g),lin(ra.b));o2=vec4(A*(R3[m].z+rx.y),0.);
+    o3=vec4(rx.z,rx.w,rz.g,0.);return;
+  }
+  vec3 n=normalize(vec3(-(Z(p+ivec2(1,0))-Z(p-ivec2(1,0)))*.5,-(Z(p+ivec2(0,1))-Z(p-ivec2(0,1)))*.5,1.));
+  int x0=max(SL.x,p.x-3),x1=min(SL.x+SL.z,p.x+4),y0=max(SL.y,p.y-3),y1=min(SL.y+SL.w,p.y+4);float sum=0.;
+  for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)sum+=texelFetch(RZ,ivec2(x,y),0).r;
+  float ao=clamp(1.-.16*max(0.,sum/float((x1-x0)*(y1-y0))-zi),.5,1.);
+  vec4 q1=R1[m],q2=R2[m],q3=R3[m];      // s kd k1 ks1 | k2 ks2 kt amb | tint env emit
+  vec3 r=vec3(2.*n.z*n.x,2.*n.z*n.y,2.*n.z*n.z-1.),A=vec3(lin(ra.r),lin(ra.g),lin(ra.b)),sp=q3.x>0.?A:vec3(1.);
+  float mx=max(max(A.r,A.g),max(A.b,1e-6)),tk=rx.x>0.?rx.x:.5,env=clamp(.5-.5*r.y,0.,1.);
+  o0=vec4((1.-q1.x)*n,q1.x);
+  o1=q1.z>0.?vec4(q1.z*r,1.-q1.z):vec4(0.);
+  o2=q2.x>0.?vec4(q2.x*r,1.-q2.x):vec4(0.);
+  o3=q2.z>0.?vec4(-n,0.):vec4(0.);
+  vec3 st=A/mx;
+  o4=vec4(A.r*q1.y*ao,sp.r*q1.w,sp.r*q2.y,st.r*st.r*q2.z*tk);
+  o5=vec4(A.g*q1.y*ao,sp.g*q1.w,sp.g*q2.y,st.g*st.g*q2.z*tk);
+  o6=vec4(A.b*q1.y*ao,sp.b*q1.w,sp.b*q2.y,st.b*st.b*q2.z*tk);
+  o7=vec4(A*(q2.w*ao+q3.y*(.05+.4*env*env)*ao),zi);
+}`;
+
+let PG,PL,PF,PK,PS,vao,texA,texB,texG,texG0,texDD,texLE,texD,texF,texI,texS=[],fbG,fbG0,fbL,fbI,fbF=[],sIdx=0,AH=0,staticDirty=true;
+function prog(vs,fs){
+  const p=gl.createProgram();
+  for(const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name)}
+  return {p,u};
+}
+function tex2(fmt,levels,filt,w=W,h=H){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,levels,fmt,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt[0]);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt[1]);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+function fb(list){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);list.forEach((t,k)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+k,gl.TEXTURE_2D,t,0));gl.drawBuffers(list.map((_,k)=>gl.COLOR_ATTACHMENT0+k));gl.bindFramebuffer(gl.FRAMEBUFFER,null);return f}
+const LV=Math.floor(Math.log2(W))+1;
+function setupGPU(){
+  if(!gl.getExtension('EXT_color_buffer_float'))throw new Error('This graphics chip cannot draw into float textures.');
+  PG=prog(VSQ,FSG);PL=prog(VSF,FSL);PF=prog(VSF,FSF);PK=prog(VSF,FSC);PS=prog(VSF,FSS);vao=gl.createVertexArray();
+  const arr=(fmt,layers)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,fmt,AW,AH,layers);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t};
+  texA=arr(gl.RGBA32F,4);texB=arr(gl.RGBA16F,8);
+  texG=tex2(gl.RGBA16UI,1,[gl.NEAREST,gl.NEAREST]);texG0=tex2(gl.RGBA16UI,1,[gl.NEAREST,gl.NEAREST]);
+  texI=tex2(gl.RGBA16F,1,[gl.LINEAR,gl.LINEAR],W/2,H/2);
+  const mip=()=>tex2(gl.RGBA8,LV,[gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR]);texDD=mip();texLE=mip();texS=[mip(),mip()];
+  texD=tex2(gl.RGBA16F,1,[gl.NEAREST,gl.NEAREST]);
+  texF=tex2(gl.RGBA16F,LV,[gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR]);
+  fbG=fb([texG]);fbG0=fb([texG0]);fbL=fb([texDD,texD,texLE]);fbI=fb([texI]);fbF=[fb([texF,texS[0]]),fb([texF,texS[1]])];
+  for(const f of [fbG,fbG0]){const d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,W,H);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.bindFramebuffer(gl.FRAMEBUFFER,fbL);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('Float targets are not supported here.');gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+}
+// Hand the painted pixels to the GPU (height, colour, material and the loader channels), then let BAKE write the nets.
+let raw=null;
+function bakeAll(list){
+  const t2=(fmt)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,fmt,AW,AH);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t};
+  const UZ=t2(gl.RG32F),UA=t2(gl.RGBA16F),UX=t2(gl.RGBA32F),RZ=t2(gl.RG32F),RA=t2(gl.RGBA16F),RX=t2(gl.RGBA32F);
+  for(const o of list){
+    const n=o.w,rows=Math.max(1,Math.floor(262144/n));
+    for(let y0=0;y0<o.h;y0+=rows){
+      const hh=Math.min(rows,o.h-y0),P=n*hh,bz=new Float32Array(P*2),ba=new Float32Array(P*4),bx=new Float32Array(P*4);
+      for(let j=0;j<P;j++){const i=y0*n+j;bz[j*2]=o.z[i];bz[j*2+1]=o.gl[i];ba[j*4]=o.alb[i*3];ba[j*4+1]=o.alb[i*3+1];ba[j*4+2]=o.alb[i*3+2];ba[j*4+3]=o.mat[i];bx[j*4]=o.thin[i];bx[j*4+1]=o.emk[i];bx[j*4+2]=o.ch[i];bx[j*4+3]=o.tt[i]}
+      gl.bindTexture(gl.TEXTURE_2D,UZ);gl.texSubImage2D(gl.TEXTURE_2D,0,o.slot[0],o.slot[1]+y0,n,hh,gl.RG,gl.FLOAT,bz);
+      gl.bindTexture(gl.TEXTURE_2D,UA);gl.texSubImage2D(gl.TEXTURE_2D,0,o.slot[0],o.slot[1]+y0,n,hh,gl.RGBA,gl.FLOAT,ba);
+      gl.bindTexture(gl.TEXTURE_2D,UX);gl.texSubImage2D(gl.TEXTURE_2D,0,o.slot[0],o.slot[1]+y0,n,hh,gl.RGBA,gl.FLOAT,bx);
+    }
+  }
+  gl.bindVertexArray(vao);
+  {const PW=prog(VSF,WOOD),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);[RZ,RA,RX].forEach((t,k)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+k,gl.TEXTURE_2D,t,0));gl.drawBuffers([0,1,2].map(k=>gl.COLOR_ATTACHMENT0+k));
+   gl.useProgram(PW.p);[[UZ,'UZ'],[UA,'UA'],[UX,'UX']].forEach(([t,nm],k)=>{gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(PW.u[nm],k)});
+   gl.uniform1fv(PW.u.SEAMS,SEAMS);gl.uniform4fv(PW.u.SCR,SCR);gl.uniform2i(PW.u.DSK,W,H);gl.viewport(0,0,AW,AH);gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.deleteFramebuffer(f);gl.deleteProgram(PW.p);[UZ,UA,UX].forEach(t=>gl.deleteTexture(t))}
+  const PB=prog(VSF,BAKE),T=[];for(let t=1;t<=24;t=Math.max(t*1.35,t+1)){const v=Math.round(t);if(!T.includes(v))T.push(v)}
+  const OFF=new Int32Array(96*2);for(let d=0;d<8;d++)T.forEach((t,k)=>{OFF[(d*12+k)*2]=Math.round(Math.cos(d*Math.PI/4)*t);OFF[(d*12+k)*2+1]=Math.round(Math.sin(d*Math.PI/4)*t)});
+  const TT=new Float32Array(12);TT.set(T);
+  const R1=new Float32Array(36),R2=new Float32Array(36),R3=new Float32Array(36);
+  RULE.forEach((q,m)=>{if(!q)return;R1.set([q.s,q.kd,q.k1,q.ks1],m*4);R2.set([q.k2,q.ks2,q.kt,q.amb],m*4);R3.set([q.tint,q.env,q.emit,0],m*4)});
+  const f0=gl.createFramebuffer(),f1=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f0);for(let l=0;l<4;l++){gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+l,texA,0,l);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT4+l,texB,0,l)}
+  gl.drawBuffers([...Array(8)].map((_,k)=>gl.COLOR_ATTACHMENT0+k));
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f1);for(let l=0;l<4;l++)gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+l,texB,0,4+l);
+  gl.drawBuffers([0,1,2,3].map(k=>gl.COLOR_ATTACHMENT0+k));
+  gl.useProgram(PB.p);gl.bindVertexArray(vao);
+  [[RZ,'RZ'],[RA,'RA'],[RX,'RX']].forEach(([t,nm],k)=>{gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(PB.u[nm],k)});
+  gl.uniform4fv(PB.u.R1,R1);gl.uniform4fv(PB.u.R2,R2);gl.uniform4fv(PB.u.R3,R3);gl.uniform2iv(PB.u.OFF,OFF);gl.uniform1fv(PB.u.TT,TT);gl.uniform1i(PB.u.NT,T.length);
+  gl.viewport(0,0,AW,AH);gl.enable(gl.SCISSOR_TEST);
+  for(const [f,pass] of [[f0,0],[f1,1]]){gl.bindFramebuffer(gl.FRAMEBUFFER,f);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('This graphics chip cannot write the nets in one pass.');gl.uniform1i(PB.u.PASS,pass);
+    for(const o of list){gl.uniform4i(PB.u.SL,o.slot[0],o.slot[1],o.w,o.h);gl.scissor(o.slot[0],o.slot[1],o.w,o.h);gl.drawArrays(gl.TRIANGLES,0,3)}}
+  gl.disable(gl.SCISSOR_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  [RZ,RA,RX].forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(f0);gl.deleteFramebuffer(f1);gl.deleteProgram(PB.p);
+}
+// Shelf-pack the loose parts under the desk in the atlas.
+function pack(list){
+  let x=0,y=H,rowH=0;
+  for(const o of [...list].sort((a,b)=>b.h-a.h)){if(x+o.w>AW){x=0;y+=rowH;rowH=0}o.slot=[x,y];x+=o.w;rowH=Math.max(rowH,o.h)}
+  return Math.ceil((y+rowH)/8)*8;
+}
+
+// ---------- the scene's moving state ----------
+let desk,P,objs=[];
+const CHA=new Float32Array(64*4);
+const setCh=(k,g,f=2,s=.003,dsc=0)=>{CHA.set([g,f,s,dsc],k*4)};
+for(let k=0;k<64;k++)setCh(k,1);
+let lights=[];
+const light=(x,y,z,r,c,k)=>{if(k>.004)lights.push({x,y,z,r,c:c.map(v=>v*k)})};
+const lamp={on:1,k:1};
+
+// A loading run: a few stops and stalls on the way from empty to full, a moment full, a short rewind, and again.
+class Cycle{
+  constructor(seed,dur,hold=1.5,back=1){Object.assign(this,{seed,dur,hold,back,n:0,q:null});this.start(0)}
+  start(now){this.t0=now;this.n++;this.q=null;const R=k=>hash(this.seed,this.n,k);
+    const ts=[0],vs=[0];for(let j=1;j<5;j++){ts.push(.08+R(j)*.84);vs.push(.05+R(j+20)*.9)}ts.sort((a,b)=>a-b);vs.sort((a,b)=>a-b);
+    const st=1+Math.floor(R(40)*3);vs[st+1]=vs[st];ts.push(1);vs.push(1);this.ts=ts.map(t=>t*this.dur);this.vs=vs}
+  // rewind now, wait at empty, start again at `when`
+  queue(now,when){const s=this.at(now);this.q={from:s.p,t:now,when}}
+  at(now){
+    if(this.q){const v=(now-this.q.t)/this.back;if(v<1)return {ph:'back',p:this.q.from*(1-ease(v)),u:v};if(now<this.q.when)return {ph:'wait',p:0,u:0};this.start(this.q.when)}
+    const u=now-this.t0;
+    if(u<this.dur){let j=0;while(j<this.ts.length-2&&u>this.ts[j+1])j++;const a=this.ts[j],b=this.ts[j+1];return {ph:'load',p:this.vs[j]+(this.vs[j+1]-this.vs[j])*ease((u-a)/Math.max(1e-3,b-a)),u}}
+    if(u<this.dur+this.hold)return {ph:'done',p:1,u:u-this.dur};
+    if(u<this.dur+this.hold+this.back){const v=(u-this.dur-this.hold)/this.back;return {ph:'back',p:1-ease(v),u:v}}
+    this.start(now);return this.at(now);
+  }
+}
+const mesh=(ti,Ni,Nj,psi)=>psi+Math.PI+Math.PI/Nj-(Ni/Nj)*(ti-psi);
+const dir=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
+
+// --- the watch ---
+const WS={cyc:new Cycle(11,9,1.8,1.1),base:0,tick:-1,tickT:0,hand:0,hFrom:0,hTo:0,hT:0,back:null};
+function watch(now,dt){
+  const s=WS.cyc.at(now),bal=2*Math.sin(TAU*1.25*now),tk=Math.floor(now*2.5),moving=s.ph==='load'||s.ph==='done';
+  if(tk!==WS.tick){WS.tick=tk;WS.tickT=now;if(moving){WS.base+=Math.PI/56;WS.hFrom=WS.hand;WS.hTo=s.p;WS.hT=now}}
+  if(s.ph==='back'||s.ph==='wait'){WS.base-=dt*(s.ph==='back'?5:0);WS.hand=s.p;WS.hFrom=WS.hTo=s.p}
+  else WS.hand=WS.hFrom+(WS.hTo-WS.hFrom)*backOut((now-WS.hT)/.16);
+  const th=WS.base-(moving?Math.PI/56*(1-backOut((now-WS.tickT)/.11)):0);
+  const T=TR;P.center.a=th;
+  P.barrel.a=mesh(th,56,84,dir(T.center.p,T.barrel.p));
+  P.third.a=mesh(th,56,48,dir(T.center.p,T.third.p));
+  P.fourth.a=mesh(P.third.a,48,40,dir(T.third.p,T.fourth.p));
+  P.escape.a=mesh(P.fourth.a,40,20,dir(T.fourth.p,T.escape.p));
+  P.balance.a=bal;P.spring.a=bal*.3;
+  const sg=WS.tick%2?1:-1;P.pallet.a=dir(T.pallet.p,T.balance.p)+.17*(-sg+2*sg*smooth(0,.07,now-WS.tickT));
+  P.hand.a=(ARC0+ARC*WS.hand)*D;
+  const flash=s.ph==='done'?Math.exp(-s.u*1.8):0,full=s.ph==='done'?1:0;
+  setCh(1,1.8+1.2*flash+.3*full*Math.sin(now*6),WS.hand,.004);
+  setCh(2,s.ph==='done'?.45:1.1);
+  setCh(3,.18+WS.hand*.3+4.5*flash);
+  setCh(5,.35+WS.hand*1.3+2*flash);
+  const ha=P.hand.a,amber=[1,.62,.28];
+  light(WC[0]+198*Math.cos(ha),WC[1]+198*Math.sin(ha),40,180,amber,.35+.9*WS.hand+1.5*flash);
+  light(WC[0]+256*Math.cos(ha),WC[1]+256*Math.sin(ha),28,150,amber,WS.hand>.002?1.1+flash:0);
+  light(WC[0]+GEM0[0],WC[1]+GEM0[1],26,130,[.35,.55,1],s.ph==='done'?.4:1);
+  light(WC[0]+GEM1[0],WC[1]+GEM1[1],30,320,[1,.2,.25],.1+3.5*flash);
+}
+// --- the LED ring: a spinner that speeds up and eases off ---
+function ledRing(now){
+  const head=12*(now*.72+.07*Math.sin(now*1.9)),cyan=[.35,.95,1];
+  for(let k=0;k<12;k++){const d=((head-k)%12+12)%12;setCh(8+k,.05+3.4*Math.exp(-d/1.6))}
+  const pos=a=>at([PC[0]+LCd[0],PC[1]+LCd[1]],a*30-90,78);
+  const p=pos(head);light(p[0],p[1],30,230,cyan,1.5);const q=pos(head-1.6);light(q[0],q[1],30,170,cyan,.6);
+}
+// --- three bearings hop in turn ---
+function bearings(now){
+  for(let k=0;k<3;k++){
+    const u=((now*.72-k*.13)%1+1)%1,air=.44,s=u/air,hgt=u<air?56*4*s*(1-s):0,fl=u>=air?Math.exp(-(u-air)*10):0;
+    const b=P.balls[k];b.lift=4.5+hgt;b.y=BC[1]-hgt*.1;
+    setCh(20+k,.3+3.6*fl);
+    light(BC[0]+CUPS[k],BC[1],14,130,[.35,.6,1],.25+2.2*fl);
+  }
+}
+// --- the gear track: a pinion rolls along the rack and leaves light behind ---
+const RS={cyc:new Cycle(23,7,1.4,1.2)};
+function track(now){
+  const s=RS.cyc.at(now),x=XS0+s.p*(XS1-XS0),flash=s.ph==='done'?Math.exp(-s.u*2):0;
+  P.pinion.x=x;P.pinion.a=(x-XS0)/20;
+  setCh(30,1+.8*flash,s.p,.006);setCh(31,.5+1.3*s.p+2*flash);setCh(32,.2+4*flash);
+  const pink=[1,.38,.78];
+  light(x,YP-20,34,170,pink,.5+.9*s.p);light(x,RC[1]+24,16,120,pink,s.p>.002?.5:0);
+  light(RC[0]+315,RC[1],24,260,pink,.15+3*flash);
+}
+// --- the glass coil fills with green light ---
+const CS_={cyc:new Cycle(37,8,1.6,1.4)};
+function coil(now){
+  const s=CS_.cyc.at(now),flash=s.ph==='done'?Math.exp(-s.u*1.6):0,green=[.35,1,.55];
+  setCh(40,1+.15*Math.sin(now*3.1)+.5*flash,s.p,0,1);setCh(41,.8+.5*Math.sin(now*2.3)+.8*(s.ph==='load'?1:0));
+  light(VC[0],VC[1],30,120,green,.35);
+  if(s.p>.003){const h=coilPoint(s.p);light(h[0],h[1],22,150,green,.55+.6*flash)}
+  if(s.p>.9)light(CO.B[0],CO.B[1],60,260,green,(s.p-.9)*6+1*flash);
+}
+
+// ---------- camera and stations ----------
+const ST=[
+  {name:'The whole bench',btn:'Bench',cap:'Five loaders on one desk, one lamp, every pixel its own net.',c:[1024,576],z:1,dwell:8},
+  {name:'Watch movement',btn:'Watch',cap:'The train ticks, the balance swings, and the hand walks the arc from one jewel to the other.',c:[1030,600],z:1.7,dwell:12,cyc:WS},
+  {name:'LED ring',btn:'LEDs',cap:'Twelve LEDs chase each other round and light the board beside them.',c:[1640,360],z:2.35,dwell:7},
+  {name:'Bearings',btn:'Bearings',cap:'Three steel balls hop in turn. Their shadows show how high they go.',c:[1700,900],z:2.7,dwell:7},
+  {name:'Gear track',btn:'Gear track',cap:'A pinion rolls along a brass rack and leaves light in the tube behind it.',c:[470,1010],z:2.2,dwell:10,cyc:RS},
+  {name:'Glass coil',btn:'Glass coil',cap:'Green light runs through a glass spiral until it fills the flask.',c:[330,700],z:2.3,dwell:11,cyc:CS_},
+];
+const cam={c:[1024,576],z:1};
+const tour={on:!reduce,i:0,from:null,t0:0,moving:false,arrived:0,dur:2.8};
+function goTo(i,now){
+  const s=ST[i];tour.from={c:[...cam.c],z:cam.z};tour.i=i;tour.t0=now;tour.moving=true;tour.dur=reduce?.01:2.8;
+  if(s.cyc)s.cyc.cyc.queue(now,now+tour.dur+.5);
+  const cap=$('cap');cap.classList.add('swap');setTimeout(()=>{$('capT').textContent=s.name;$('capS').textContent=s.cap;cap.classList.remove('swap')},350);
+  [...$('dock').querySelectorAll('[data-i]')].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===i)));
+}
+function camera(now){
+  if(tour.moving){
+    const e=ease((now-tour.t0)/tour.dur),f=tour.from,s=ST[tour.i];
+    cam.c=[f.c[0]+(s.c[0]-f.c[0])*e,f.c[1]+(s.c[1]-f.c[1])*e];
+    const dip=Math.hypot(s.c[0]-f.c[0],s.c[1]-f.c[1])/1400;
+    cam.z=(f.z+(s.z-f.z)*e)/(1+dip*Math.sin(Math.PI*e));
+    if(e>=1){tour.moving=false;tour.arrived=now}
+  }else if(tour.on&&now-tour.arrived>ST[tour.i].dwell)goTo((tour.i+1)%ST.length,now);
+}
+function camRect(){
+  const asp=cv.width/cv.height,hh=Math.min(H/2,W/2/asp)/cam.z,hw=hh*asp;
+  return [clamp(cam.c[0],hw,W-hw),clamp(cam.c[1],hh,H-hh),hw,hh];
+}
+
+// ---------- frame ----------
+function gpuFrame(now){
+  const dpr=Math.min(2,devicePixelRatio||1),cw=Math.round(innerWidth*dpr),ch=Math.round(innerHeight*dpr);
+  if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}
+  gl.bindVertexArray(vao);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texA);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texB);
+  const ROT=new Float32Array(NO*4),GT=new Float32Array(NO*4),GM=new Float32Array(NO*4);ROT[0]=1;
+  let maxh=0;
+  objs.forEach((o,k)=>{const id=k+1;ROT.set([Math.cos(o.a),Math.sin(o.a),o.noCast,0],id*4);if(o.glass)GT.set([...o.glass.tint,o.glass.T],id*4);GM.set(o.gm||[0,0,1,0],id*4);if(o.gm)GM[id*4+3]=0;if(!o.noCast)maxh=Math.max(maxh,o.maxz+o.lift)});
+  // 1. scene map. The still parts are drawn once into a cached map; each frame copies it and adds the moving parts.
+  const drawObj=(o,k)=>{
+    const c=Math.cos(o.a),s=Math.sin(o.a);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(const [lx,ly] of [[0,0],[o.w,0],[0,o.h],[o.w,o.h]]){const u=lx-o.px,v=ly-o.py,X=o.x+c*u-s*v,Y=o.y+s*u+c*v;x0=Math.min(x0,X);y0=Math.min(y0,Y);x1=Math.max(x1,X);y1=Math.max(y1,Y)}
+    gl.uniform4f(PG.u.RECT,x0-1,y0-1,x1-x0+2,y1-y0+2);gl.uniform2f(PG.u.CEN,o.x,o.y);gl.uniform2f(PG.u.PV,o.px,o.py);gl.uniform2f(PG.u.CS,c,s);gl.uniform2f(PG.u.SZ,o.w,o.h);
+    gl.uniform2i(PG.u.SLOT,o.slot[0],o.slot[1]);gl.uniform1f(PG.u.LIFT,o.lift);gl.uniform1ui(PG.u.ID,k+1);gl.uniform1f(PG.u.DZ,1-2*(k+1)/64);gl.drawArrays(gl.TRIANGLES,0,6);
+  };
+  gl.useProgram(PG.p);gl.uniform1i(PG.u.B,1);gl.uniform2f(PG.u.VP,W,H);gl.uniform4fv(PG.u.CH,CHA);gl.viewport(0,0,W,H);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
+  if(staticDirty){gl.bindFramebuffer(gl.FRAMEBUFFER,fbG0);gl.clearBufferuiv(gl.COLOR,0,new Uint32Array(4));gl.clearBufferfi(gl.DEPTH_STENCIL,0,1,0);objs.forEach((o,k)=>{if(!o.moves)drawObj(o,k)});staticDirty=false}
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbG0);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fbG);gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbG);objs.forEach((o,k)=>{if(o.moves)drawObj(o,k)});
+  gl.disable(gl.DEPTH_TEST);
+  // Light only what the camera sees, plus a margin; the bounce reads last frame's light from further out.
+  const [vx,vy,vw,vh]=camRect(),sx=Math.max(0,Math.floor(vx-vw-24)),sy=Math.max(0,Math.floor(vy-vh-24)),sw=Math.min(W,Math.ceil(vx+vw+24))-sx,sh=Math.min(H,Math.ceil(vy+vh+24))-sy;
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(sx,sy,sw,sh);
+  // 2. nets fire
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texG);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbL);gl.useProgram(PL.p);const u=PL.u;
+  gl.uniform1i(u.G,2);gl.uniform1i(u.A,0);gl.uniform1i(u.B,1);gl.uniform2f(u.WH,W,H);
+  const Lp=LAMP.light,ax=[.45,.35,-.82],al=Math.hypot(...ax);
+  gl.uniform4f(u.L0,...Lp,1);gl.uniform3f(u.C0,1,.78,.55);gl.uniform4f(u.SPOT,ax[0]/al,ax[1]/al,ax[2]/al,.28);gl.uniform1f(u.SPIN,.86);
+  gl.uniform4f(u.L1,2300,-160,210,1);gl.uniform3f(u.C1,.32,.46,.9);
+  gl.uniform2f(u.PW,1.75*lamp.k,.2);gl.uniform2f(u.RR,900*900,1e12);gl.uniform1f(u.MAXH,maxh+1);gl.uniform1f(u.AMB,.45+.25*lamp.k);
+  gl.uniform4fv(u.ROT,ROT);gl.uniform4fv(u.GT,GT);gl.uniform4fv(u.GM,GM);gl.uniform4fv(u.CH,CHA);
+  const n=Math.min(NPL,lights.length),pl=new Float32Array(NPL*4),pc=new Float32Array(NPL*3);
+  lights.slice(0,n).forEach((l,k)=>{pl.set([l.x,l.y,l.z,l.r],k*4);pc.set(l.c,k*3)});
+  gl.uniform4fv(u.PLT,pl);gl.uniform3fv(u.PCO,pc);gl.uniform1i(u.NP,n);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  // 3. bounce, at half size
+  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,texLE);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,texDD);
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texS[sIdx]);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,texD);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbI);gl.viewport(0,0,W/2,H/2);gl.scissor(sx>>1,sy>>1,(sw>>1)+2,(sh>>1)+2);gl.useProgram(PF.p);
+  gl.uniform1i(PF.u.G,2);gl.uniform1i(PF.u.A,0);gl.uniform1i(PF.u.B,1);gl.uniform1i(PF.u.LS,3);gl.uniform1i(PF.u.LE,6);
+  gl.uniform1f(PF.u.BS,1);gl.uniform4fv(PF.u.ROT,ROT);gl.uniform2f(PF.u.WH,W,H);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,texI);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbF[1-sIdx]);gl.viewport(0,0,W,H);gl.scissor(sx,sy,sw,sh);gl.useProgram(PK.p);
+  gl.uniform1i(PK.u.D,4);gl.uniform1i(PK.u.DD,7);gl.uniform1i(PK.u.I,8);gl.uniform2f(PK.u.WH,W,H);
+  gl.drawArrays(gl.TRIANGLES,0,3);sIdx=1-sIdx;gl.disable(gl.SCISSOR_TEST);
+  // 4. to the screen
+  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,texF);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(PS.p);
+  gl.uniform1i(PS.u.F,5);gl.uniform2f(PS.u.V,cv.width,cv.height);gl.uniform2f(PS.u.WH,W,H);gl.uniform4fv(PS.u.CAM,camRect());gl.uniform1f(PS.u.EXPO,1.15);gl.uniform1f(PS.u.TIME,now%100);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
+let last=0,clock=0;
+function tick(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;clock+=dt;const now=clock;
+  lamp.k+=(lamp.on-lamp.k)*Math.min(1,dt*5);
+  lights=[];watch(now,dt);ledRing(now);bearings(now);track(now);coil(now);
+  camera(now);gpuFrame(now);
+  requestAnimationFrame(tick);
+}
+
+// ---------- interface ----------
+function progress(p){$('bootP').style.width=`${Math.round(clamp(p,0,1)*100)}%`}
+function dock(){
+  const d=$('dock');
+  ST.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.textContent=s.btn;b.dataset.i=i;b.setAttribute('aria-pressed',String(i===0));b.onclick=()=>{goTo(i,clock)};d.append(b)});
+  const sep=document.createElement('span');sep.className='sep';d.append(sep);
+  const tb=document.createElement('button');tb.type='button';tb.id='tourB';tb.textContent='Tour';tb.setAttribute('aria-pressed',String(tour.on));
+  tb.onclick=()=>{tour.on=!tour.on;tb.setAttribute('aria-pressed',String(tour.on));tour.arrived=clock};d.append(tb);
+  const lb=document.createElement('button');lb.type='button';lb.textContent='Lamp';lb.setAttribute('aria-pressed','true');
+  lb.onclick=()=>{lamp.on=lamp.on?0:1;lb.setAttribute('aria-pressed',String(!!lamp.on))};d.append(lb);
+  $('capS').textContent=ST[0].cap;
+}
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){goTo((tour.i+(e.key==='ArrowRight'?1:ST.length-1))%ST.length,clock)}
+  else if(e.key===' '&&e.target===document.body){e.preventDefault();$('tourB').click()}
+});
+cv.addEventListener('click',e=>{
+  const [cx,cy,hw,hh]=camRect(),x=cx+(e.clientX/innerWidth*2-1)*hw,y=cy+(e.clientY/innerHeight*2-1)*hh;
+  let best=-1,bd=1e9;ST.forEach((s,i)=>{if(!i)return;const d=Math.hypot(x-s.c[0],y-s.c[1]);if(d<bd){bd=d;best=i}});
+  goTo(bd<320&&best!==tour.i?best:0,clock);
+});
+let idleT=0;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),3500)};
+addEventListener('pointermove',wake);addEventListener('keydown',wake);wake();
+
+async function main(){
+  try{
+    if(!gl)throw new Error('This page needs WebGL2.');
+    $('bootT').textContent='Building the desk';
+    desk=obj('Desk',W,H,{px:0,py:0,x:0,y:0});await deskGen(desk);
+    $('bootT').textContent='Building the parts';await pause();
+    P=buildParts();progress(.4);await pause();
+    $('bootT').textContent='Writing 2.4 million nets';await pause();
+    tallest(desk);parts.forEach(tallest);
+    desk.slot=[0,0];AH=pack(parts);setupGPU();
+    const t0=performance.now();bakeAll([desk,...parts]);gl.finish();console.info(`Nets written on the GPU in ${Math.round(performance.now()-t0)} ms`);progress(1);
+    const order=['barrel','center','third','fourth','escape','pallet','balance','spring','train','cock','hand','pinion'];
+    objs=[desk,...order.map(k=>P[k]),...P.balls,P.coil,P.liquid,P.loupe,P.lamp];
+    for(const o of [P.barrel,P.center,P.third,P.fourth,P.escape,P.pallet,P.balance,P.spring,P.hand,P.pinion,...P.balls,P.liquid])o.moves=true;
+    dock();goTo(0,0);tour.moving=false;cam.c=[...ST[0].c];cam.z=ST[0].z;
+    requestAnimationFrame(t=>{last=t;requestAnimationFrame(tick)});
+    setTimeout(()=>$('boot').classList.add('gone'),250);
+  }catch(err){console.error(err);$('bootT').innerHTML='';const p=document.createElement('span');p.className='err';p.textContent=`The bench could not start: ${err.message}`;$('bootT').append(p)}
+}
+main();
+</script>
+</body>
+</html>
